@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#073b4c">
+  <meta name="theme-color" content="#1496ad">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Apnea CO2 — Abisso</title>
@@ -13,9 +13,11 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <!-- Bolle ambientali di superficie -->
+  <!-- Sfondo marino di superficie: luce, pesci e bolle -->
   <div id="ocean-bg" aria-hidden="true">
+    <div class="sun-rays"></div>
     <div class="caustics"></div>
+    <div id="ocean-life"></div>
     <div id="ambient-bubbles"></div>
   </div>
 
@@ -29,15 +31,38 @@
         <span class="brand-dot"></span>
         <h1>CO2 Table</h1>
       </div>
-      <div class="top-actions">
-        <button id="btn-test-audio" class="icon-btn" title="Prova audio marino" aria-label="Prova audio marino">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+
+      <!-- Selettore suono animale marino per i -20s -->
+      <div class="sound-picker-wrap">
+        <button type="button" id="btn-sound-picker" class="sound-picker-btn" aria-haspopup="true" aria-expanded="false" title="Scegli suono avviso -20s">
+          <span class="sound-tag">-20s:</span>
+          <span id="current-sound-label">Balena</span>
+          <svg class="chevron-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"></polyline>
           </svg>
-          <span>Test audio</span>
         </button>
+
+        <div id="sound-menu" class="sound-menu hidden" role="menu">
+          <div class="sound-menu-head">Avviso a −20s dalla fine apnea</div>
+          <button type="button" class="sound-opt" data-sound="whale" role="menuitem">
+            <span>Balena</span><small>Canto profondo</small>
+          </button>
+          <button type="button" class="sound-opt" data-sound="dolphin" role="menuitem">
+            <span>Delfino</span><small>Click + fischio</small>
+          </button>
+          <button type="button" class="sound-opt" data-sound="spermwhale" role="menuitem">
+            <span>Capodoglio</span><small>Coda di click</small>
+          </button>
+          <button type="button" class="sound-opt" data-sound="seal" role="menuitem">
+            <span>Foca</span><small>Richiamo subacqueo</small>
+          </button>
+          <button type="button" class="sound-opt" data-sound="sonar" role="menuitem">
+            <span>Sonar</span><small>Ping con eco</small>
+          </button>
+          <button type="button" class="sound-opt" data-sound="none" role="menuitem">
+            <span>Nessuno</span><small>Silenzio assoluto</small>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -73,21 +98,14 @@
         </div>
       </div>
 
-      <!-- Commutatore vincolo Ripetizioni / Tempo Totale -->
-      <div class="mode-switch-wrap">
-        <span class="mode-label">Imposta tramite:</span>
-        <div class="segmented-control" role="radiogroup" aria-label="Modalità di calcolo">
-          <button type="button" id="mode-reps" class="seg-btn active" data-mode="reps">Ripetizioni</button>
-          <button type="button" id="mode-time" class="seg-btn" data-mode="time">Tempo disponibile</button>
-        </div>
-      </div>
+      <p class="mode-hint">Tocca <strong>Ripetizioni</strong> o <strong>Tempo disponibile</strong> per scegliere cosa impostare</p>
 
       <div class="inputs-grid">
-        <!-- Ripetizioni -->
-        <div class="field-box" id="box-reps">
+        <!-- Ripetizioni (cliccabile per attivare) -->
+        <div class="field-box selectable active-mode" id="box-reps" data-select-mode="reps">
           <div class="label-row">
             <label for="reps-val">Ripetizioni</label>
-            <span class="lock-badge" id="lock-reps">Calcolato</span>
+            <span class="lock-badge">Calcolato</span>
           </div>
           <div class="num-stepper" data-target="reps">
             <button type="button" class="step-btn" data-step="-1" aria-label="Riduci ripetizioni">−</button>
@@ -96,20 +114,19 @@
           </div>
         </div>
 
-        <!-- Tempo disponibile / totale -->
-        <div class="field-box locked" id="box-time">
+        <!-- Tempo disponibile in blocchi da 5 minuti (cliccabile per attivare) -->
+        <div class="field-box selectable locked" id="box-time" data-select-mode="time">
           <div class="label-row">
-            <label for="total-min">Tempo totale</label>
-            <span class="lock-badge" id="lock-time">Calcolato</span>
+            <label for="total-min">Tempo disponibile</label>
+            <span class="lock-badge">Calcolato</span>
           </div>
           <div class="time-stepper" data-target="total">
-            <button type="button" class="step-btn" data-step="-60" aria-label="Riduci tempo totale 1 min">−</button>
-            <div class="time-inputs">
-              <input id="total-min" type="number" min="1" max="90" value="15" inputmode="numeric" aria-label="Minuti totali">
-              <span>:</span>
-              <input id="total-sec" type="number" min="0" max="59" value="00" inputmode="numeric" aria-label="Secondi totali">
+            <button type="button" class="step-btn" data-step="-5" aria-label="Riduci tempo di 5 minuti">−</button>
+            <div class="time-inputs min-only">
+              <input id="total-min" type="number" min="5" max="90" step="5" value="15" inputmode="numeric" aria-label="Minuti disponibili">
+              <span class="unit-label">min</span>
             </div>
-            <button type="button" class="step-btn" data-step="60" aria-label="Aumenta tempo totale 1 min">+</button>
+            <button type="button" class="step-btn" data-step="5" aria-label="Aumenta tempo di 5 minuti">+</button>
           </div>
         </div>
       </div>
@@ -119,7 +136,7 @@
       <!-- Riepilogo anteprima sequenza -->
       <div class="preview-box">
         <div class="preview-header">
-          <span>Sequenza generata <small>(passo fisso −15s, ultimo recupero 0:15)</small></span>
+          <span>Sequenza generata <small>(passo −15s, ultimo recupero 0:15)</small></span>
           <strong id="preview-summary"></strong>
         </div>
         <div id="sequence-chips" class="sequence-chips"></div>
@@ -135,15 +152,15 @@
       <div class="card-header">
         <div class="title-with-info">
           <h2 id="chart-title">Durata singola apnea</h2>
-          <button id="btn-chart-info" class="info-btn" aria-label="Spiegazione grafico" aria-expanded="false">i</button>
+          <button id="btn-chart-info" class="info-btn" aria-label="Spiegazione e formula del grafico" aria-expanded="false">i</button>
         </div>
         <span id="chart-count" class="muted-meta">0 sessioni</span>
       </div>
 
       <div id="chart-info-box" class="info-box hidden"></div>
 
-      <div class="chart-stage">
-        <svg id="progress-svg" viewBox="0 0 600 230" preserveAspectRatio="none" aria-label="Grafico andamento sessioni"></svg>
+      <div class="chart-stage" id="chart-stage">
+        <svg id="progress-svg" aria-label="Grafico andamento sessioni"></svg>
         <div id="chart-empty" class="chart-empty">
           Completa la tua prima tabella per visualizzare l'andamento nel tempo.
         </div>
@@ -177,20 +194,21 @@
 
   <!-- SCHERMATA TIMER A SCHERMO INTERO (DISCESA & ABISSO OLED) -->
   <div id="dive-overlay" class="dive-overlay hidden" aria-live="polite">
-    <!-- Strato di oscuramento progressivo durante la discesa -->
     <div id="depth-veil" class="depth-veil"></div>
 
-    <!-- Area centrale con micro-spostamento anti burn-in -->
     <div id="timer-core" class="timer-core">
       <div class="dive-meta">
         <span id="dive-phase-label" class="phase-label">PREPARAZIONE</span>
         <span id="dive-rep-label" class="rep-label">Serie 1 di 6</span>
       </div>
 
+      <!-- Tentacolo di polpo retrattile attorno al cronometro -->
       <div class="ring-wrap">
-        <svg class="progress-ring" viewBox="0 0 240 240">
-          <circle class="ring-track" cx="120" cy="120" r="108"></circle>
-          <circle id="ring-bar" class="ring-bar" cx="120" cy="120" r="108"></circle>
+        <svg id="tentacle-svg" class="tentacle-ring" viewBox="0 0 240 240" aria-hidden="true">
+          <path id="tentacle-ghost" class="tentacle-ghost"></path>
+          <g id="tentacle-cups"></g>
+          <path id="tentacle-body" class="tentacle-body"></path>
+          <circle id="tentacle-base-dot" cx="120" cy="18" r="8.5" class="tentacle-base"></circle>
         </svg>
         <div class="ring-center">
           <div id="dive-clock" class="dive-clock">01:00</div>
@@ -207,7 +225,20 @@
     </div>
   </div>
 
-  <!-- MODALE DI FINE SESSIONE -->
+  <!-- MODALE INTERRUZIONE (SALVA PARZIALE / SCARTA / RIPRENDI) -->
+  <div id="abort-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="abort-title">
+    <div class="glass-card modal-card">
+      <h2 id="abort-title">Interrompere la sessione?</h2>
+      <p id="abort-summary" class="abort-summary"></p>
+      <div class="abort-actions">
+        <button type="button" id="btn-abort-save" class="primary-btn">Salva fin qui</button>
+        <button type="button" id="btn-abort-discard" class="danger-btn">Annulla e scarta</button>
+        <button type="button" id="btn-abort-resume" class="ghost-btn full-w">Continua allenamento</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE DI FINE / SALVATAGGIO SESSIONE -->
   <div id="finish-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="finish-title">
     <div class="glass-card modal-card">
       <h2 id="finish-title">Tabella completata</h2>
