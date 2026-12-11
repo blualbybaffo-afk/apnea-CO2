@@ -32,7 +32,7 @@
         <h1>CO2 Table</h1>
       </div>
 
-      <!-- Selettore suono animale marino per i -20s -->
+      <!-- Selettore suono marino per i -20s (solo nomi) -->
       <div class="sound-picker-wrap">
         <button type="button" id="btn-sound-picker" class="sound-picker-btn" aria-haspopup="true" aria-expanded="false" title="Scegli suono avviso -20s">
           <span class="sound-tag">-20s:</span>
@@ -44,24 +44,18 @@
 
         <div id="sound-menu" class="sound-menu hidden" role="menu">
           <div class="sound-menu-head">Avviso a −20s dalla fine apnea</div>
-          <button type="button" class="sound-opt" data-sound="whale" role="menuitem">
-            <span>Balena</span><small>Canto profondo</small>
-          </button>
-          <button type="button" class="sound-opt" data-sound="dolphin" role="menuitem">
-            <span>Delfino</span><small>Click + fischio</small>
-          </button>
-          <button type="button" class="sound-opt" data-sound="spermwhale" role="menuitem">
-            <span>Capodoglio</span><small>Coda di click</small>
-          </button>
-          <button type="button" class="sound-opt" data-sound="seal" role="menuitem">
-            <span>Foca</span><small>Richiamo subacqueo</small>
-          </button>
-          <button type="button" class="sound-opt" data-sound="sonar" role="menuitem">
-            <span>Sonar</span><small>Ping con eco</small>
-          </button>
-          <button type="button" class="sound-opt" data-sound="none" role="menuitem">
-            <span>Nessuno</span><small>Silenzio assoluto</small>
-          </button>
+          <button type="button" class="sound-opt" data-sound="random" role="menuitem">Casuale</button>
+          <button type="button" class="sound-opt" data-sound="whale" role="menuitem">Balena</button>
+          <button type="button" class="sound-opt" data-sound="dolphin" role="menuitem">Delfino</button>
+          <button type="button" class="sound-opt" data-sound="spermwhale" role="menuitem">Capodoglio</button>
+          <button type="button" class="sound-opt" data-sound="orca" role="menuitem">Orca</button>
+          <button type="button" class="sound-opt" data-sound="beluga" role="menuitem">Beluga</button>
+          <button type="button" class="sound-opt" data-sound="seal" role="menuitem">Foca</button>
+          <button type="button" class="sound-opt" data-sound="walrus" role="menuitem">Tricheco</button>
+          <button type="button" class="sound-opt" data-sound="grouper" role="menuitem">Cernia</button>
+          <button type="button" class="sound-opt" data-sound="seabass" role="menuitem">Branzino</button>
+          <button type="button" class="sound-opt" data-sound="sonar" role="menuitem">Sonar</button>
+          <button type="button" class="sound-opt" data-sound="none" role="menuitem">Nessuno</button>
         </div>
       </div>
     </header>
@@ -101,7 +95,7 @@
       <p class="mode-hint">Tocca <strong>Ripetizioni</strong> o <strong>Tempo disponibile</strong> per scegliere cosa impostare</p>
 
       <div class="inputs-grid">
-        <!-- Ripetizioni (cliccabile per attivare) -->
+        <!-- Ripetizioni -->
         <div class="field-box selectable active-mode" id="box-reps" data-select-mode="reps">
           <div class="label-row">
             <label for="reps-val">Ripetizioni</label>
@@ -114,7 +108,7 @@
           </div>
         </div>
 
-        <!-- Tempo disponibile in blocchi da 5 minuti (cliccabile per attivare) -->
+        <!-- Tempo disponibile in blocchi da 5 minuti -->
         <div class="field-box selectable locked" id="box-time" data-select-mode="time">
           <div class="label-row">
             <label for="total-min">Tempo disponibile</label>
@@ -192,31 +186,124 @@
     </section>
   </main>
 
-  <!-- SCHERMATA TIMER A SCHERMO INTERO (DISCESA & ABISSO OLED) -->
+  <!-- SCHERMATA TIMER A SCHERMO INTERO (SUPERFICIE, OBLÒ CON POLPO & CAPODOGLIO ALWAYS-ON) -->
   <div id="dive-overlay" class="dive-overlay hidden" aria-live="polite">
-    <div id="depth-veil" class="depth-veil"></div>
+    <!-- Linea luminosa della superficie marina -->
+    <div id="dive-surface" class="dive-surface" aria-hidden="true">
+      <svg class="surface-wave-svg" viewBox="0 0 1200 110" preserveAspectRatio="none">
+        <path class="surface-sky" d="M0,0 L1200,0 L1200,56 Q1050,76 900,56 T600,56 T300,56 T0,56 Z"/>
+        <path class="surface-crest" d="M0,56 Q150,36 300,56 T600,56 T900,56 T1200,56" fill="none"/>
+      </svg>
+    </div>
 
+    <!-- Velo nero progressivo per discesa e modalità Abisso OLED -->
+    <div id="depth-veil" class="depth-veil" aria-hidden="true"></div>
+
+    <!-- Sagoma del capodoglio (sopra il velo nero: resta Always-On in apnea) -->
+    <div id="whale-layer" class="whale-layer" aria-hidden="true">
+      <div id="whale-mover" class="whale-mover">
+        <svg class="sperm-whale-svg" viewBox="0 0 180 68" width="124" height="47">
+          <g class="whale-tail">
+            <path d="M36,34 L12,18 C16,26 17,31 15,34 C17,37 16,42 12,50 L36,34 Z"/>
+          </g>
+          <path d="M32,34
+                   C44,27 60,21 76,20
+                   C83,16 90,16 96,19
+                   C118,16 146,14 166,18
+                   C173,20 176,26 175,35
+                   C174,41 169,44 161,44
+                   L136,44
+                   C131,44 128,46 125,47
+                   C104,49 78,46 58,42
+                   C46,39 38,37 32,34 Z"/>
+          <path d="M122,44 C116,52 108,57 101,56 C105,50 109,46 112,43 Z"/>
+          <circle class="whale-eye" cx="139" cy="37" r="1.7"/>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Area centrale (Oblò + Polpo tempo totale + Secondi fase) -->
     <div id="timer-core" class="timer-core">
       <div class="dive-meta">
         <span id="dive-phase-label" class="phase-label">PREPARAZIONE</span>
         <span id="dive-rep-label" class="rep-label">Serie 1 di 6</span>
       </div>
 
-      <!-- Tentacolo di polpo retrattile attorno al cronometro -->
-      <div class="ring-wrap">
-        <svg id="tentacle-svg" class="tentacle-ring" viewBox="0 0 240 240" aria-hidden="true">
-          <path id="tentacle-ghost" class="tentacle-ghost"></path>
-          <g id="tentacle-cups"></g>
-          <path id="tentacle-body" class="tentacle-body"></path>
-          <circle id="tentacle-base-dot" cx="120" cy="18" r="8.5" class="tentacle-base"></circle>
+      <div class="porthole-wrap">
+        <svg id="porthole-svg" class="porthole-svg" viewBox="0 0 240 240" aria-hidden="true">
+          <defs>
+            <clipPath id="porthole-clip">
+              <circle cx="120" cy="120" r="103"></circle>
+            </clipPath>
+            <radialGradient id="glass-grad" cx="35%" cy="25%" r="75%">
+              <stop offset="0%" stop-color="rgba(255, 255, 255, 0.18)"/>
+              <stop offset="55%" stop-color="rgba(12, 74, 110, 0.16)"/>
+              <stop offset="100%" stop-color="rgba(2, 18, 32, 0.45)"/>
+            </radialGradient>
+          </defs>
+
+          <!-- Vetro di fondo dell'oblò -->
+          <circle cx="120" cy="120" r="103" fill="url(#glass-grad)"></circle>
+
+          <!-- Testa del polpo che scende lungo l'oblò indicando il tempo totale della sessione -->
+          <g clip-path="url(#porthole-clip)">
+            <g id="octopus-mover">
+              <g class="octopus-bob">
+                <!-- Tentacoli superiori che si aprono sotto la testa -->
+                <path class="octo-body" d="M84,104 C62,112 52,134 56,154 C62,140 70,126 84,122 Z"/>
+                <path class="octo-body" d="M95,112 C80,128 74,148 80,168 C86,152 92,136 102,126 Z"/>
+                <path class="octo-body" d="M111,116 C106,136 106,156 112,174 C116,156 118,138 120,124 Z"/>
+                <path class="octo-body" d="M129,116 C134,136 134,156 128,174 C124,156 122,138 120,124 Z"/>
+                <path class="octo-body" d="M145,112 C160,128 166,148 160,168 C154,152 148,136 138,126 Z"/>
+                <path class="octo-body" d="M156,104 C178,112 188,134 184,154 C178,140 170,126 156,122 Z"/>
+
+                <!-- Mantello / testa arrotondata del polpo -->
+                <path class="octo-head" d="M120,24 C84,24 68,54 72,84 C74,102 86,118 102,122 L138,122 C154,118 166,102 168,84 C172,54 156,24 120,24 Z"/>
+
+                <!-- Macchiette decorative morbide sul capo -->
+                <circle class="octo-spot" cx="101" cy="48" r="6"/>
+                <circle class="octo-spot" cx="114" cy="39" r="4"/>
+                <circle class="octo-spot" cx="141" cy="52" r="5"/>
+
+                <!-- Occhietti espressivi -->
+                <circle class="octo-eye-bg" cx="98" cy="88" r="9.5"/>
+                <circle class="octo-eye-bg" cx="142" cy="88" r="9.5"/>
+                <circle class="octo-pupil" cx="99.5" cy="89" r="5.2"/>
+                <circle class="octo-pupil" cx="140.5" cy="89" r="5.2"/>
+                <circle class="octo-shine" cx="96.5" cy="85.5" r="2.2"/>
+                <circle class="octo-shine" cx="137.5" cy="85.5" r="2.2"/>
+
+                <!-- Piccola espressione sorridente -->
+                <path class="octo-mouth" d="M113,102 Q120,108 127,102" fill="none" stroke-width="2.5" stroke-linecap="round"/>
+              </g>
+            </g>
+          </g>
+
+          <!-- Riflesso curvo del vetro -->
+          <path d="M52,68 A88,88 0 0,1 146,36" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="4" stroke-linecap="round"/>
+
+          <!-- Cornice dell'oblò con bulloni stilizzati -->
+          <circle class="porthole-bezel" cx="120" cy="120" r="108" fill="none" stroke-width="10"/>
+          <circle class="porthole-rim" cx="120" cy="120" r="103" fill="none" stroke-width="2"/>
+          <g class="porthole-rivets">
+            <circle cx="120" cy="12" r="2.6"/>
+            <circle cx="196.4" cy="43.6" r="2.6"/>
+            <circle cx="228" cy="120" r="2.6"/>
+            <circle cx="196.4" cy="196.4" r="2.6"/>
+            <circle cx="120" cy="228" r="2.6"/>
+            <circle cx="43.6" cy="196.4" r="2.6"/>
+            <circle cx="12" cy="120" r="2.6"/>
+            <circle cx="43.6" cy="43.6" r="2.6"/>
+          </g>
         </svg>
+
         <div class="ring-center">
           <div id="dive-clock" class="dive-clock">01:00</div>
           <div id="dive-next" class="dive-next">Prossimo: Apnea 02:00</div>
         </div>
       </div>
 
-      <p id="abyss-hint" class="abyss-hint">In apnea lo schermo si spegne. Solleva o tocca per sbirciare.</p>
+      <p id="abyss-hint" class="abyss-hint">In apnea resta solo il capodoglio. Solleva o tocca per sbirciare.</p>
 
       <div class="dive-controls">
         <button type="button" id="btn-pause" class="dive-btn">Pausa</button>
