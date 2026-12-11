@@ -54,8 +54,6 @@
   let isRunning = false;
   let isPaused = false;
   let timerInterval = null;
-  let diveAnimRaf = null;
-  let lastAnimRenderTs = 0;
   let lastBeepSec = null;
   let cueTriggered = false;
   let wakeLock = null;
@@ -70,16 +68,30 @@
   let completedApneaSec = 0;
   let completedRestSec = 0;
 
-  // Parametri traiettoria casuale del capodoglio per ogni apnea
-  let whalePath = {
-    dir: 1,
-    ampX: 0.28,
-    wobbleX: 0.05,
-    wobbleFreq: 2,
-    wobblePhase: 0,
-    depthRatio: 0.84,
-    surfaceSpeed: 0.00038
+  // --- STATO FISICO CONTINUO DEL CAPODOGLIO (ZERO TELETRASPORTO) ---
+  const whaleState = {
+    x: 200,
+    y: 90,
+    dir: 1,              // 1 = destra, -1 = sinistra
+    flipY: 1,            // interpolato fluidamente tra 1 e -1 durante le virate
+    angle: 0,            // radianti
+    targetY: 92,
+    surfaceTimer: 6.5,   // secondi alla prossima emersione per respirare
+    breaching: false,
+    breachTimer: 0,
+    spoutShown: false,
+    // Parametri traiettoria d'immersione (partono sempre dalla x,y attuale)
+    diveStartX: 200,
+    diveStartY: 90,
+    diveBottomX: 300,
+    diveBottomY: 500,
+    diveEndX: 250,
+    diveEndY: 64,
+    diveWobbleAmp: 22,
+    diveWobbleFreq: 2.2
   };
+  let lastGlobalTs = 0;
+  let lastWhalePaintTs = 0;
 
   // --- ELEMENTI DOM ---
   const el = {
@@ -120,6 +132,7 @@
     diveOverlay: document.getElementById('dive-overlay'),
     depthVeil: document.getElementById('depth-veil'),
     whaleMover: document.getElementById('whale-mover'),
+    whaleSpout: document.getElementById('whale-spout'),
     octopusMover: document.getElementById('octopus-mover'),
     timerCore: document.getElementById('timer-core'),
     phaseLabel: document.getElementById('dive-phase-label'),
@@ -177,7 +190,6 @@
       return buf;
     },
 
-    // Micro-bollicine soffuse al tocco dei pulsanti
     playClickBubbles() {
       this.init();
       if (!this.ctx) return;
@@ -202,7 +214,6 @@
       }
     },
 
-    // Bolle subacquee (-10s o risalita in superficie)
     playBubbles(count = 6, bright = false) {
       this.init();
       if (!this.ctx) return;
@@ -229,7 +240,6 @@
       }
     },
 
-    // Impulso conto alla rovescia -5..-1
     playCountdownTick(secLeft) {
       this.init();
       if (!this.ctx) return;
@@ -252,7 +262,6 @@
       osc.stop(now + 0.24);
     },
 
-    // Suono profondo di capovolta / inizio apnea (0s)
     playDiveStart() {
       this.init();
       if (!this.ctx) return;
@@ -280,7 +289,6 @@
       osc.stop(now + 0.75);
     },
 
-    // Risalita in superficie
     playSurface() {
       this.playBubbles(9, true);
       if (!this.ctx) return;
@@ -300,7 +308,6 @@
       });
     },
 
-    // Riproduce il suono scelto per i -20s (gestisce anche Casuale)
     playCue(type) {
       if (type === 'none') return;
       this.init();
@@ -426,7 +433,7 @@
       osc.stop(start + 0.88);
     },
 
-    // 3. Capodoglio (coda di click profondi)
+    // 3. Capodoglio
     _spermWhale() {
       const now = this.ctx.currentTime;
       const pattern = [0, 0.34, 0.56, 0.76, 1.12];
@@ -456,7 +463,7 @@
       });
     },
 
-    // 4. Orca (richiamo nasale e armonico con slittamento di tono)
+    // 4. Orca
     _orca() {
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
@@ -497,7 +504,7 @@
       osc.stop(now + 1.5);
     },
 
-    // 5. Beluga (trillo / cinguettio marino rapido)
+    // 5. Beluga
     _beluga() {
       const now = this.ctx.currentTime;
       const chirps = [
@@ -571,39 +578,79 @@
       osc.stop(now + 1.6);
     },
 
-    // 7. Tricheco (tipico rintocco a campana subacquea)
+    // 7. Tricheco (doppio grugnito gutturale grave + colpi sordi, zero suono di campana)
     _walrus() {
       const now = this.ctx.currentTime;
-      const partials = [
-        { freq: 335, vol: 0.2, dur: 1.55 },
-        { freq: 694, vol: 0.11, dur: 1.1 },
-        { freq: 1082, vol: 0.055, dur: 0.72 }
-      ];
-      const lp = this.ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(1350, now);
-      lp.frequency.exponentialRampToValueAtTime(420, now + 1.5);
-      lp.connect(this.ctx.destination);
 
-      partials.forEach(p => {
+      // Doppio grugnito gutturale
+      [
+        { t: 0,    fStart: 138, fEnd: 92,  dur: 0.42 },
+        { t: 0.52, fStart: 126, fEnd: 84,  dur: 0.46 }
+      ].forEach(g => {
+        const start = now + g.t;
         const osc = this.ctx.createOscillator();
+        const growl = this.ctx.createOscillator();
+        const growlGain = this.ctx.createGain();
+        const lp = this.ctx.createBiquadFilter();
         const gain = this.ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(p.freq, now);
-        osc.frequency.exponentialRampToValueAtTime(p.freq * 0.985, now + p.dur);
 
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(p.vol, now + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + p.dur);
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(g.fStart, start);
+        osc.frequency.exponentialRampToValueAtTime(g.fEnd, start + g.dur);
 
-        osc.connect(gain);
-        gain.connect(lp);
-        osc.start(now);
-        osc.stop(now + p.dur + 0.04);
+        // Modulazione ruvida delle corde vocali
+        growl.type = 'sine';
+        growl.frequency.setValueAtTime(36, start);
+        growlGain.gain.setValueAtTime(22, start);
+        growl.connect(growlGain);
+        growlGain.connect(osc.frequency);
+
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(340, start);
+        lp.Q.setValueAtTime(2.2, start);
+
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(0.38, start + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + g.dur);
+
+        osc.connect(lp);
+        lp.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        growl.start(start);
+        osc.start(start);
+        growl.stop(start + g.dur + 0.03);
+        osc.stop(start + g.dur + 0.03);
+      });
+
+      // Due colpi sordi e cavi finali (tipici dei maschi in acqua)
+      [1.08, 1.32].forEach(offset => {
+        const t = now + offset;
+        const knock = this.ctx.createOscillator();
+        const bp = this.ctx.createBiquadFilter();
+        const kGain = this.ctx.createGain();
+
+        knock.type = 'triangle';
+        knock.frequency.setValueAtTime(310, t);
+        knock.frequency.exponentialRampToValueAtTime(115, t + 0.055);
+
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(260, t);
+        bp.Q.setValueAtTime(2.5, t);
+
+        kGain.gain.setValueAtTime(0.001, t);
+        kGain.gain.linearRampToValueAtTime(0.32, t + 0.006);
+        kGain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+
+        knock.connect(bp);
+        bp.connect(kGain);
+        kGain.connect(this.ctx.destination);
+        knock.start(t);
+        knock.stop(t + 0.09);
       });
     },
 
-    // 8. Cernia (colpo cupo e breve di vescica natatoria)
+    // 8. Cernia
     _grouper() {
       const now = this.ctx.currentTime;
       [0, 0.38].forEach((offset, idx) => {
@@ -631,11 +678,10 @@
       });
     },
 
-    // 9. Branzino che scatta (impulso di pressione + scia d'acqua spostata)
+    // 9. Branzino che scatta
     _seabass() {
       const now = this.ctx.currentTime;
 
-      // A) Colpo idrodinamico secco di scodata/bocca (udibile anche su speaker mobile)
       const thump = this.ctx.createOscillator();
       const thumpFilter = this.ctx.createBiquadFilter();
       const thumpGain = this.ctx.createGain();
@@ -658,7 +704,6 @@
       thump.start(now);
       thump.stop(now + 0.14);
 
-      // B) Scia d'acqua turbolenta (rumore filtrato ovattato ~220ms)
       const noiseBuf = this.getNoiseBuffer();
       if (noiseBuf) {
         const src = this.ctx.createBufferSource();
@@ -683,7 +728,7 @@
       }
     },
 
-    // 10. Sonar grave ("plump" profondo + doppio eco ovattato)
+    // 10. Sonar grave ("plump" + doppio eco ovattato)
     _sonarDeep() {
       const now = this.ctx.currentTime;
       const echoes = [
@@ -699,7 +744,6 @@
         const lp = this.ctx.createBiquadFilter();
         const gain = this.ctx.createGain();
 
-        // Leggera discesa iniziale di intonazione che dà il "plump" subacqueo
         osc.type = 'sine';
         osc.frequency.setValueAtTime(305, t);
         osc.frequency.exponentialRampToValueAtTime(228, t + 0.12);
@@ -890,7 +934,7 @@
   }
 
   // =========================================================
-  // 4. VITA MARINA (PESCI + BOLLE AMBIENTALI + CLICK)
+  // 4. VITA MARINA & MOTORE CONTINUO DEL CAPODOGLIO
   // =========================================================
   function createMarineLife() {
     el.oceanLife.innerHTML = '';
@@ -909,11 +953,11 @@
       </svg>`;
 
     const swimmers = [
-      { type: 'school', top: 14, size: 78, dir: 'right', dur: 34, delay: -6, op: 0.22 },
-      { type: 'single', top: 32, size: 54, dir: 'left', dur: 27, delay: -14, op: 0.18 },
-      { type: 'school', top: 56, size: 92, dir: 'left', dur: 42, delay: -22, op: 0.16 },
-      { type: 'single', top: 74, size: 68, dir: 'right', dur: 31, delay: -4, op: 0.2 },
-      { type: 'single', top: 44, size: 38, dir: 'right', dur: 24, delay: -19, op: 0.15 }
+      { type: 'school', top: 18, size: 78, dir: 'right', dur: 34, delay: -6, op: 0.22 },
+      { type: 'single', top: 36, size: 54, dir: 'left', dur: 27, delay: -14, op: 0.18 },
+      { type: 'school', top: 58, size: 92, dir: 'left', dur: 42, delay: -22, op: 0.16 },
+      { type: 'single', top: 76, size: 68, dir: 'right', dur: 31, delay: -4, op: 0.2 },
+      { type: 'single', top: 47, size: 38, dir: 'right', dur: 24, delay: -19, op: 0.15 }
     ];
 
     swimmers.forEach(s => {
@@ -961,96 +1005,192 @@
     }
   }
 
-  // =========================================================
-  // 5. ANIMAZIONE POLPO (OBLÒ) & CAPODOGLIO (TRAIETTORIA CASUALE)
-  // =========================================================
-  function randomizeWhaleTrajectory() {
-    whalePath = {
-      dir: Math.random() < 0.5 ? 1 : -1,
-      ampX: 0.24 + Math.random() * 0.09,            // ampiezza laterale (24%–33% schermo)
-      wobbleX: 0.025 + Math.random() * 0.03,        // sinuosità morbida
-      wobbleFreq: 1.5 + Math.random() * 1.3,
-      wobblePhase: Math.random() * Math.PI * 2,
-      depthRatio: 0.78 + Math.random() * 0.1,       // profondità sul fondo (78%–88% altezza)
-      surfaceSpeed: 0.00034 + Math.random() * 0.0001
-    };
+  function initWhaleState() {
+    const W = window.innerWidth || 400;
+    whaleState.x = W * (0.3 + Math.random() * 0.4);
+    whaleState.y = 88;
+    whaleState.dir = Math.random() < 0.5 ? 1 : -1;
+    whaleState.flipY = whaleState.dir;
+    whaleState.angle = whaleState.dir === 1 ? 0 : Math.PI;
+    whaleState.targetY = 88;
   }
 
-  function sampleWhaleDivePoint(u, W, H) {
-    const yTop = Math.max(82, H * 0.13);
-    const yBot = H * whalePath.depthRatio;
-    // Scende fluidamente da 0 -> 0.5, gira sul fondo a 0.5, risale da 0.5 -> 1.0
-    const y = yTop + (yBot - yTop) * Math.pow(Math.sin(Math.PI * u), 2);
-    // Spostamento orizzontale morbido da un lato all'altro con ondulazione casuale
-    const baseX = 0.5 * W - whalePath.dir * whalePath.ampX * W * Math.cos(Math.PI * u);
-    const waveX = whalePath.wobbleX * W * Math.sin(u * Math.PI * 2 * whalePath.wobbleFreq + whalePath.wobblePhase) * Math.sin(Math.PI * u);
-    const x = Math.max(70, Math.min(W - 70, baseX + waveX));
-    return { x, y };
+  // Costruisce una traiettoria di immersione che parte ESATTAMENTE da (whaleState.x, whaleState.y)
+  function planDiveFromCurrentWhalePosition() {
+    const W = window.innerWidth || 400;
+    const H = window.innerHeight || 750;
+    const margin = 74;
+
+    whaleState.diveStartX = whaleState.x;
+    whaleState.diveStartY = whaleState.y;
+
+    // Sceglie un punto sul fondo verso la direzione in cui sta già guardando
+    const goRight = Math.cos(whaleState.angle) >= 0;
+    const bottomMinX = goRight ? Math.max(margin, W * 0.48) : margin;
+    const bottomMaxX = goRight ? (W - margin) : Math.min(W - margin, W * 0.52);
+    whaleState.diveBottomX = bottomMinX + Math.random() * Math.max(30, bottomMaxX - bottomMinX);
+    whaleState.diveBottomY = H * (0.78 + Math.random() * 0.09);
+
+    // Punto di risalita vicino alla superficie sul lato opposto
+    const endMinX = goRight ? margin : Math.max(margin, W * 0.45);
+    const endMaxX = goRight ? Math.min(W - margin, W * 0.55) : (W - margin);
+    whaleState.diveEndX = endMinX + Math.random() * Math.max(30, endMaxX - endMinX);
+    whaleState.diveEndY = 66;
+
+    whaleState.diveWobbleAmp = 14 + Math.random() * 14;
+    whaleState.diveWobbleFreq = 1.6 + Math.random() * 1.1;
+    whaleState.breaching = false;
+    el.whaleSpout.classList.remove('active');
   }
 
-  function updateWhaleAndOctopus(nowTs) {
-    const p = phases[currentPhaseIdx];
-    if (!p) return;
+  function triggerWhaleSpout() {
+    el.whaleSpout.classList.remove('active');
+    void el.whaleSpout.offsetWidth;
+    el.whaleSpout.classList.add('active');
+  }
 
-    const rem = isPaused ? remainingMs : Math.max(0, phaseEndTime - Date.now());
-    const elapsedInPhase = Math.max(0, phaseDurationMs - rem);
+  function lerpAngle(a, b, t) {
+    let diff = b - a;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    return a + diff * t;
+  }
 
-    // 1) Aggiorna posizione testa del polpo nell'oblò (tempo totale sessione)
-    const isHiddenBlackout = el.diveOverlay.classList.contains('abyss-blackout') && !el.diveOverlay.classList.contains('abyss-peek');
-    if (!isHiddenBlackout) {
-      const totalElapsed = elapsedBeforePhaseMs + elapsedInPhase;
-      const sessionProg = Math.max(0, Math.min(1, totalElapsed / totalSessionDurationMs));
-      // 0% -> in alto nell'oblò (-6px), 100% -> sceso in fondo (+176px)
-      const octoY = -6 + sessionProg * 182;
-      el.octopusMover.setAttribute('transform', `translate(0, ${octoY.toFixed(1)})`);
+  function stepSurfaceWhale(dt, nowSec) {
+    const W = window.innerWidth || 400;
+    const margin = 84;
+    const waterlineY = 56; // allinea la schiena del capodoglio con la cresta dell'onda a y=56
+
+    // Timer emersione per respirare aria
+    whaleState.surfaceTimer -= dt;
+    if (whaleState.surfaceTimer <= 0 && !whaleState.breaching) {
+      whaleState.breaching = true;
+      whaleState.breachTimer = 3.6;
+      whaleState.spoutShown = false;
     }
 
-    // 2) Aggiorna posizione e orientamento del capodoglio
-    const W = window.innerWidth;
-    const H = window.innerHeight;
-
-    if (p.type === 'APNEA') {
-      const u = Math.max(0, Math.min(1, elapsedInPhase / phaseDurationMs));
-      const eps = 0.004;
-      const pNow = sampleWhaleDivePoint(u, W, H);
-      const pPrev = sampleWhaleDivePoint(Math.max(0, u - eps), W, H);
-      const pNext = sampleWhaleDivePoint(Math.min(1, u + eps), W, H);
-
-      const dx = pNext.x - pPrev.x;
-      const dy = pNext.y - pPrev.y;
-      const deg = Math.atan2(dy, dx) * (180 / Math.PI);
-      const flipY = whalePath.dir < 0 ? -1 : 1;
-
-      el.whaleMover.style.transform = `translate3d(${pNow.x.toFixed(1)}px, ${pNow.y.toFixed(1)}px, 0) rotate(${deg.toFixed(1)}deg) scaleY(${flipY})`;
+    if (whaleState.breaching) {
+      whaleState.breachTimer -= dt;
+      // Sale fino al pelo dell'acqua, soffia e poi ridiscende
+      whaleState.targetY = whaleState.breachTimer > 1.4 ? waterlineY : (86 + Math.random() * 14);
+      if (!whaleState.spoutShown && whaleState.y <= waterlineY + 6) {
+        whaleState.spoutShown = true;
+        triggerWhaleSpout();
+      }
+      if (whaleState.breachTimer <= 0) {
+        whaleState.breaching = false;
+        whaleState.surfaceTimer = 11 + Math.random() * 8;
+        whaleState.targetY = 82 + Math.random() * 22;
+      }
     } else {
-      // In superficie: nuota dolcemente in orizzontale appena sotto la cresta delle onde
-      const phase = nowTs * whalePath.surfaceSpeed;
-      const xFrac = 0.5 + 0.32 * Math.sin(phase);
-      const vx = Math.cos(phase);
-      const x = xFrac * W;
-      const y = Math.max(76, H * 0.13) + Math.sin(phase * 2.4) * 7;
-      const tilt = Math.cos(phase * 2.4) * 5 * (vx >= 0 ? 1 : -1);
-      const scaleX = vx >= 0 ? 1 : -1;
-
-      el.whaleMover.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scaleX(${scaleX}) rotate(${tilt.toFixed(1)}deg)`;
+      whaleState.targetY = 86 + Math.sin(nowSec * 0.55) * 14;
     }
+
+    // Inversione morbida vicino ai bordi dello schermo
+    if (whaleState.x > W - margin && whaleState.dir === 1) {
+      whaleState.dir = -1;
+    } else if (whaleState.x < margin && whaleState.dir === -1) {
+      whaleState.dir = 1;
+    }
+
+    // Avanza lungo l'angolo corrente con nuoto ondulatorio
+    const speed = 34; // px/sec
+    const dyGoal = whaleState.targetY - whaleState.y;
+    const desiredPitch = Math.max(-0.34, Math.min(0.34, dyGoal * 0.015)) + Math.sin(nowSec * 2.9) * 0.06;
+    const desiredAngle = whaleState.dir === 1 ? desiredPitch : (Math.PI - desiredPitch);
+
+    whaleState.angle = lerpAngle(whaleState.angle, desiredAngle, Math.min(1, dt * 2.6));
+    whaleState.x += Math.cos(whaleState.angle) * speed * dt;
+    whaleState.y += Math.sin(whaleState.angle) * speed * dt;
+    whaleState.y = Math.max(waterlineY - 2, Math.min(132, whaleState.y));
+
+    const targetFlip = Math.cos(whaleState.angle) >= 0 ? 1 : -1;
+    whaleState.flipY += (targetFlip - whaleState.flipY) * Math.min(1, dt * 4.5);
   }
 
-  function diveAnimLoop(nowTs) {
-    if (!isRunning) return;
-    const isHiddenBlackout = el.diveOverlay.classList.contains('abyss-blackout') && !el.diveOverlay.classList.contains('abyss-peek');
-    // ~20 fps in modalità Abisso OLED per ridurre il carico batteria, 60 fps in superficie
-    const minDelta = isHiddenBlackout ? 50 : 16;
-
-    if (!isPaused && nowTs - lastAnimRenderTs >= minDelta) {
-      lastAnimRenderTs = nowTs;
-      updateWhaleAndOctopus(nowTs);
+  function stepDiveWhale(dt, nowSec, u) {
+    // u va da 0 (inizio apnea) a 1 (fine apnea):
+    // 0 -> 0.5 scende verso il fondo, 0.5 gira, 0.5 -> 1 risale in superficie
+    let targetX, targetY;
+    if (u <= 0.5) {
+      const k = u / 0.5;
+      const easeK = 0.5 - 0.5 * Math.cos(Math.PI * k);
+      targetX = whaleState.diveStartX + (whaleState.diveBottomX - whaleState.diveStartX) * easeK
+                + Math.sin(k * Math.PI * whaleState.diveWobbleFreq) * whaleState.diveWobbleAmp;
+      targetY = whaleState.diveStartY + (whaleState.diveBottomY - whaleState.diveStartY) * easeK;
+    } else {
+      const k = (u - 0.5) / 0.5;
+      const easeK = 0.5 - 0.5 * Math.cos(Math.PI * k);
+      targetX = whaleState.diveBottomX + (whaleState.diveEndX - whaleState.diveBottomX) * easeK
+                + Math.sin(k * Math.PI * whaleState.diveWobbleFreq) * whaleState.diveWobbleAmp;
+      targetY = whaleState.diveBottomY + (whaleState.diveEndY - whaleState.diveBottomY) * easeK;
     }
-    diveAnimRaf = requestAnimationFrame(diveAnimLoop);
+
+    const dx = targetX - whaleState.x;
+    const dy = targetY - whaleState.y;
+    whaleState.x = targetX;
+    whaleState.y = targetY;
+
+    if (Math.hypot(dx, dy) > 0.05) {
+      const pathAngle = Math.atan2(dy, dx);
+      // Oscillazione attiva di nuoto sincronizzata con la coda (evita l'effetto traslazione rigida)
+      const swimPitch = Math.sin(nowSec * 3.1) * 0.13;
+      const desiredAngle = pathAngle + swimPitch;
+      whaleState.angle = lerpAngle(whaleState.angle, desiredAngle, Math.min(1, dt * 4.5));
+      whaleState.dir = Math.cos(whaleState.angle) >= 0 ? 1 : -1;
+    }
+
+    // Rollata graduale quando inverte la direzione sul fondo (niente scatto!)
+    const targetFlip = Math.cos(whaleState.angle) >= 0 ? 1 : -1;
+    whaleState.flipY += (targetFlip - whaleState.flipY) * Math.min(1, dt * 4.2);
+  }
+
+  function globalAnimationLoop(nowTs) {
+    if (!lastGlobalTs) lastGlobalTs = nowTs;
+    const dt = Math.min(0.1, (nowTs - lastGlobalTs) / 1000);
+    lastGlobalTs = nowTs;
+    const nowSec = nowTs / 1000;
+
+    const p = isRunning ? phases[currentPhaseIdx] : null;
+    const rem = isRunning ? (isPaused ? remainingMs : Math.max(0, phaseEndTime - Date.now())) : 0;
+    const elapsedInPhase = isRunning ? Math.max(0, phaseDurationMs - rem) : 0;
+
+    // 1) Aggiorna polpo nell'oblò (tempo totale sessione)
+    if (isRunning) {
+      const isHiddenBlackout = el.diveOverlay.classList.contains('abyss-blackout') && !el.diveOverlay.classList.contains('abyss-peek');
+      if (!isHiddenBlackout) {
+        const totalElapsed = elapsedBeforePhaseMs + elapsedInPhase;
+        const sessionProg = Math.max(0, Math.min(1, totalElapsed / totalSessionDurationMs));
+        const octoY = -6 + sessionProg * 182;
+        el.octopusMover.setAttribute('transform', `translate(0, ${octoY.toFixed(1)})`);
+      }
+    }
+
+    // 2) Aggiorna fisica del capodoglio (ininterrotta tra menu, respiro e apnea)
+    if (!isPaused) {
+      if (p && p.type === 'APNEA') {
+        const u = Math.max(0, Math.min(1, elapsedInPhase / phaseDurationMs));
+        stepDiveWhale(dt, nowSec, u);
+      } else {
+        stepSurfaceWhale(dt, nowSec);
+      }
+    }
+
+    // Throttling a ~20 fps in modalità Abisso OLED per risparmiare batteria
+    const isAbyssOled = isRunning && p && p.type === 'APNEA' && el.diveOverlay.classList.contains('abyss-blackout');
+    const minPaintDelta = isAbyssOled ? 50 : 16;
+
+    if (nowTs - lastWhalePaintTs >= minPaintDelta) {
+      lastWhalePaintTs = nowTs;
+      const deg = whaleState.angle * (180 / Math.PI);
+      el.whaleMover.style.transform = `translate3d(${whaleState.x.toFixed(1)}px, ${whaleState.y.toFixed(1)}px, 0) rotate(${deg.toFixed(1)}deg) scaleY(${whaleState.flipY.toFixed(3)})`;
+    }
+
+    requestAnimationFrame(globalAnimationLoop);
   }
 
   // =========================================================
-  // 6. MOTORE TIMER, WAKE LOCK, DISCESA & ABISSO OLED
+  // 5. MOTORE TIMER, WAKE LOCK, DISCESA & ABISSO OLED
   // =========================================================
   async function acquireWakeLock() {
     try {
@@ -1110,7 +1250,6 @@
     if (!el.diveOverlay.classList.contains('abyss-blackout')) return;
     el.diveOverlay.classList.add('abyss-peek');
     updateTimerVisuals(Math.max(0, phaseEndTime - Date.now()));
-    updateWhaleAndOctopus(performance.now());
     clearTimeout(peekTimer);
     peekTimer = setTimeout(() => {
       if (!isPaused) {
@@ -1151,7 +1290,8 @@
     }
 
     if (p.type === 'APNEA') {
-      randomizeWhaleTrajectory();
+      planDiveFromCurrentWhalePosition();
+      document.body.classList.add('diving-apnea');
       el.diveOverlay.classList.add('phase-apnea');
       el.depthVeil.style.opacity = '1';
       el.abyssHint.textContent = 'Solleva o tocca lo schermo per sbirciare il tempo.';
@@ -1167,16 +1307,20 @@
         }
       }, 1200);
     } else {
+      document.body.classList.remove('diving-apnea');
       el.abyssHint.textContent = p.type === 'PREP'
         ? 'Rilassa il respiro in superficie.'
         : 'Recupero in superficie — respira con calma.';
       if (idx > 0) {
+        // Appena riemerso dall'apnea fa un soffio d'aria in superficie
+        whaleState.breaching = true;
+        whaleState.breachTimer = 3.2;
+        whaleState.spoutShown = false;
         MarineAudio.playSurface();
       }
     }
 
     updateTimerVisuals(phaseDurationMs);
-    updateWhaleAndOctopus(performance.now());
   }
 
   function updateTimerVisuals(remMs) {
@@ -1260,18 +1404,15 @@
     completedRestSec = 0;
     isRunning = true;
     isPaused = false;
-    lastAnimRenderTs = 0;
     el.btnPause.textContent = 'Pausa';
     el.diveOverlay.classList.remove('hidden');
+    document.body.classList.add('diving-active');
     document.body.style.overflow = 'hidden';
 
-    randomizeWhaleTrajectory();
     startAntiBurnInShift();
     window.addEventListener('devicemotion', handleDeviceMotion);
     enterPhase(0);
     timerInterval = setInterval(tickTimer, 100);
-    cancelAnimationFrame(diveAnimRaf);
-    diveAnimRaf = requestAnimationFrame(diveAnimLoop);
   }
 
   function pauseForModal() {
@@ -1327,19 +1468,21 @@
     isRunning = false;
     isPaused = false;
     clearInterval(timerInterval);
-    cancelAnimationFrame(diveAnimRaf);
     clearTimeout(blackoutTimer);
     clearTimeout(peekTimer);
     stopAntiBurnInShift();
     releaseWakeLock();
     window.removeEventListener('devicemotion', handleDeviceMotion);
 
+    document.body.classList.remove('diving-active', 'diving-apnea');
     el.diveOverlay.classList.add('hidden');
     el.diveOverlay.classList.remove('phase-warn', 'phase-apnea', 'abyss-blackout', 'abyss-peek');
     el.depthVeil.style.opacity = '0';
     el.abortModal.classList.add('hidden');
     document.body.style.overflow = '';
 
+    // Riporta dolcemente il capodoglio in superficie senza scatti
+    whaleState.targetY = 88;
     if (aborted) pendingSession = null;
   }
 
@@ -1416,7 +1559,7 @@
   }
 
   // =========================================================
-  // 7. GRAFICO PROPORZIONATO ANIMATO (SVG) + FORMULE & STORICO
+  // 6. GRAFICO PROPORZIONATO ANIMATO (SVG) + FORMULE & STORICO
   // =========================================================
   const METRIC_META = {
     apnea: {
@@ -1648,7 +1791,7 @@
   }
 
   // =========================================================
-  // 8. EVENT LISTENERS
+  // 7. EVENT LISTENERS
   // =========================================================
   function bindEvents() {
     // Menu selettore suono animale -20s
@@ -1667,7 +1810,13 @@
         saveSettings();
         el.soundMenu.classList.add('hidden');
         el.btnSoundPicker.setAttribute('aria-expanded', 'false');
-        MarineAudio.playCue(settings.cueSound);
+
+        // Su Casuale fa sentire solo bolle per non confondere con un animale fisso
+        if (settings.cueSound === 'random') {
+          MarineAudio.playBubbles(7, true);
+        } else {
+          MarineAudio.playCue(settings.cueSound);
+        }
       });
     });
 
@@ -1872,17 +2021,19 @@
   }
 
   // =========================================================
-  // 9. AVVIO & SERVICE WORKER
+  // 8. AVVIO & SERVICE WORKER
   // =========================================================
   loadData();
   createMarineLife();
   createAmbientBubbles();
+  initWhaleState();
   bindEvents();
   syncSoundUI();
   syncInputsFromSettings();
   updateMetricInfo();
   renderHistoryList();
   renderChart(false);
+  requestAnimationFrame(globalAnimationLoop);
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
