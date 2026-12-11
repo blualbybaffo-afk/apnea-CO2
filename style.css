@@ -210,7 +210,7 @@ html, body {
   text-shadow: 0 2px 10px rgba(4, 38, 56, 0.35);
 }
 
-/* Selettore suono -20s in alto a destra */
+/* Selettore suono -20s in alto a destra (solo nomi) */
 .sound-picker-wrap {
   position: relative;
 }
@@ -249,8 +249,10 @@ html, body {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: 230px;
-  background: rgba(5, 39, 58, 0.95);
+  width: 192px;
+  max-height: 62vh;
+  overflow-y: auto;
+  background: rgba(5, 39, 58, 0.96);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(196, 246, 255, 0.3);
@@ -272,24 +274,18 @@ html, body {
 .sound-opt {
   width: 100%;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 9px 10px;
+  justify-content: space-between;
+  padding: 9px 11px;
   border: none;
   border-radius: 10px;
   background: transparent;
   color: var(--text-main);
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
   text-align: left;
   transition: background 0.15s;
-}
-
-.sound-opt small {
-  font-weight: 400;
-  font-size: 0.72rem;
-  color: var(--text-muted);
 }
 
 .sound-opt:hover {
@@ -301,7 +297,9 @@ html, body {
   color: #ffffff;
 }
 
-.sound-opt.selected small {
+.sound-opt.selected::after {
+  content: "●";
+  font-size: 0.6rem;
   color: var(--accent-bright);
 }
 
@@ -357,7 +355,6 @@ html, body {
   opacity: 0.82;
 }
 
-/* Permette al click su un box bloccato di attivarlo anche cliccando sopra input/tasti disabilitati */
 .field-box.locked input,
 .field-box.locked .step-btn {
   pointer-events: none;
@@ -873,7 +870,7 @@ html, body {
 }
 
 /* =========================================
-   SCHERMATA IMMERSIONE, TENTACOLO & ABISSO OLED
+   SCHERMATA IMMERSIONE, OBLÒ POLPO & CAPODOGLIO
    ========================================= */
 .dive-overlay {
   position: fixed;
@@ -882,46 +879,133 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(180deg, #1eaec4 0%, #0d7490 48%, #073954 100%);
+  background: linear-gradient(180deg, #21b8ce 0%, #0e7a96 42%, #073c58 100%);
   transition: background 1.1s ease;
   user-select: none;
   touch-action: manipulation;
+  overflow: hidden;
 }
 
 .dive-overlay.phase-apnea {
   background: #000000;
 }
 
+/* Linea luminosa della superficie marina in alto */
+.dive-surface {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 110px;
+  z-index: 1;
+  pointer-events: none;
+  transition: opacity 0.8s ease;
+}
+
+.dive-overlay.phase-apnea .dive-surface {
+  opacity: 0;
+}
+
+.surface-wave-svg {
+  width: 200%;
+  height: 100%;
+  animation: surfaceDrift 9s linear infinite;
+}
+
+.surface-sky {
+  fill: rgba(214, 250, 255, 0.24);
+}
+
+.surface-crest {
+  stroke: rgba(235, 254, 255, 0.6);
+  stroke-width: 3;
+}
+
+@keyframes surfaceDrift {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
 .depth-veil {
   position: absolute;
   inset: 0;
+  z-index: 2;
   background: #000000;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.16s linear;
 }
 
+/* Sagoma del Capodoglio (z-index 3: resta visibile sullo schermo nero OLED) */
+.whale-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.whale-mover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin-left: -62px;
+  margin-top: -23.5px;
+  will-change: transform;
+  color: rgba(4, 34, 52, 0.42);
+  transition: color 1.2s ease, opacity 0.8s ease;
+}
+
+.dive-overlay.phase-apnea .whale-mover {
+  color: rgba(56, 189, 248, 0.28);
+}
+
+.sperm-whale-svg {
+  display: block;
+  fill: currentColor;
+  overflow: visible;
+}
+
+.whale-eye {
+  fill: rgba(255, 255, 255, 0.35);
+}
+
+.dive-overlay.phase-apnea .whale-eye {
+  fill: rgba(186, 230, 253, 0.42);
+}
+
+.whale-tail {
+  transform-origin: 34px 34px;
+  animation: whaleFluke 2.8s ease-in-out infinite alternate;
+}
+
+@keyframes whaleFluke {
+  0% { transform: rotate(-7deg); }
+  100% { transform: rotate(7deg); }
+}
+
+/* Area centrale con oblò e controlli */
 .timer-core {
   position: relative;
-  z-index: 2;
+  z-index: 4;
   width: 100%;
   max-width: 420px;
   padding: 24px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 18px;
   transition: opacity 0.9s ease, transform 0.6s ease;
 }
 
-/* Modalità Zero-Pixel OLED durante l'apnea */
+/* Modalità Abisso OLED: spegne oblò e controlli lasciando solo il capodoglio */
 .dive-overlay.abyss-blackout .timer-core {
   opacity: 0;
   pointer-events: none;
 }
 
 .dive-overlay.abyss-blackout.abyss-peek .timer-core {
-  opacity: 0.58;
+  opacity: 0.62;
   pointer-events: auto;
   transition: opacity 0.25s ease;
 }
@@ -954,53 +1038,92 @@ html, body {
   color: var(--text-muted);
 }
 
-.ring-wrap {
+/* Oblò e testa del polpo */
+.porthole-wrap {
   position: relative;
-  width: 264px;
-  height: 264px;
+  width: 266px;
+  height: 266px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.tentacle-ring {
+.porthole-svg {
   width: 100%;
   height: 100%;
-  overflow: visible;
+  filter: drop-shadow(0 12px 26px rgba(2, 16, 28, 0.45));
 }
 
-.tentacle-ghost {
-  fill: rgba(255, 255, 255, 0.11);
+.porthole-bezel {
+  stroke: rgba(186, 245, 255, 0.36);
+  transition: stroke 0.35s;
 }
 
-.tentacle-body,
-.tentacle-base {
-  fill: var(--accent-bright);
-  transition: fill 0.35s;
+.porthole-rim {
+  stroke: rgba(255, 255, 255, 0.32);
 }
 
-.tentacle-cup {
-  fill: #e6fffb;
-  opacity: 0.85;
-  transition: fill 0.35s;
+.porthole-rivets circle {
+  fill: rgba(224, 252, 255, 0.62);
 }
 
-.dive-overlay.phase-warn .tentacle-body,
-.dive-overlay.phase-warn .tentacle-base {
-  fill: var(--amber);
+.dive-overlay.phase-warn .porthole-bezel {
+  stroke: rgba(251, 191, 36, 0.72);
 }
 
-.dive-overlay.phase-warn .tentacle-cup {
-  fill: #fef3c7;
+.dive-overlay.phase-apnea .porthole-bezel {
+  stroke: rgba(59, 130, 246, 0.55);
 }
 
-.dive-overlay.phase-apnea .tentacle-body,
-.dive-overlay.phase-apnea .tentacle-base {
-  fill: #3b82f6;
+.octopus-bob {
+  animation: octoFloat 3.6s ease-in-out infinite alternate;
 }
 
-.dive-overlay.phase-apnea .tentacle-cup {
-  fill: #93c5fd;
+@keyframes octoFloat {
+  0% { transform: translateY(-3px) rotate(-1.5deg); transform-origin: 120px 85px; }
+  100% { transform: translateY(3px) rotate(1.5deg); transform-origin: 120px 85px; }
+}
+
+.octo-head,
+.octo-body {
+  fill: rgba(103, 243, 222, 0.36);
+  transition: fill 0.4s;
+}
+
+.octo-body {
+  fill: rgba(56, 189, 248, 0.3);
+}
+
+.octo-spot {
+  fill: rgba(255, 255, 255, 0.16);
+}
+
+.octo-eye-bg {
+  fill: rgba(240, 253, 255, 0.72);
+}
+
+.octo-pupil {
+  fill: rgba(4, 28, 44, 0.78);
+}
+
+.octo-shine {
+  fill: rgba(255, 255, 255, 0.9);
+}
+
+.octo-mouth {
+  stroke: rgba(4, 28, 44, 0.55);
+}
+
+.dive-overlay.phase-warn .octo-head {
+  fill: rgba(251, 191, 36, 0.36);
+}
+
+.dive-overlay.phase-apnea .octo-head {
+  fill: rgba(59, 130, 246, 0.34);
+}
+
+.dive-overlay.phase-apnea .octo-body {
+  fill: rgba(37, 99, 235, 0.28);
 }
 
 .ring-center {
@@ -1013,24 +1136,28 @@ html, body {
 }
 
 .dive-clock {
-  font-size: 3.4rem;
-  font-weight: 700;
+  font-size: 3.45rem;
+  font-weight: 750;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
   line-height: 1.05;
+  color: #ffffff;
+  text-shadow: 0 3px 16px rgba(2, 16, 28, 0.88), 0 0 6px rgba(2, 16, 28, 0.75);
 }
 
 .dive-next {
   margin-top: 8px;
-  font-size: 0.83rem;
-  color: var(--text-muted);
-  max-width: 165px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: #e0f7ff;
+  max-width: 170px;
+  text-shadow: 0 2px 10px rgba(2, 16, 28, 0.85);
 }
 
 .abyss-hint {
   margin: 0;
   font-size: 0.78rem;
-  color: rgba(188, 234, 245, 0.82);
+  color: rgba(188, 234, 245, 0.84);
   text-align: center;
   min-height: 1.2em;
 }
@@ -1047,7 +1174,7 @@ html, body {
   padding: 13px 16px;
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(4, 30, 46, 0.38);
+  background: rgba(4, 30, 46, 0.44);
   color: var(--text-main);
   font-size: 0.95rem;
   font-weight: 600;
