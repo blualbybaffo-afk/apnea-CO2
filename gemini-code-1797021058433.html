@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#073b4c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Apnea CO2 — Abisso</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <!-- Bolle ambientali di superficie -->
+  <div id="ocean-bg" aria-hidden="true">
+    <div class="caustics"></div>
+    <div id="ambient-bubbles"></div>
+  </div>
+
+  <!-- Contenitore bolle interattive ai tocchi -->
+  <div id="fx-layer" aria-hidden="true"></div>
+
+  <!-- PAGINA PRINCIPALE (Configuratore + Grafico + Storico) -->
+  <main id="main-view" class="container">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>CO2 Table</h1>
+      </div>
+      <div class="top-actions">
+        <button id="btn-test-audio" class="icon-btn" title="Prova audio marino" aria-label="Prova audio marino">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <span>Test audio</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- SEZIONE 1: CONFIGURATORE TABELLA -->
+    <section class="glass-card setup-card">
+      <div class="inputs-grid">
+        <!-- Preparazione iniziale -->
+        <div class="field-box">
+          <label for="prep-min">Preparazione iniziale</label>
+          <div class="time-stepper" data-target="prep">
+            <button type="button" class="step-btn" data-step="-15" aria-label="Riduci preparazione 15s">−</button>
+            <div class="time-inputs">
+              <input id="prep-min" type="number" min="0" max="15" value="1" inputmode="numeric" aria-label="Minuti preparazione">
+              <span>:</span>
+              <input id="prep-sec" type="number" min="0" max="59" value="00" inputmode="numeric" aria-label="Secondi preparazione">
+            </div>
+            <button type="button" class="step-btn" data-step="15" aria-label="Aumenta preparazione 15s">+</button>
+          </div>
+        </div>
+
+        <!-- Durata singola apnea -->
+        <div class="field-box">
+          <label for="apnea-min">Durata singola apnea</label>
+          <div class="time-stepper" data-target="apnea">
+            <button type="button" class="step-btn" data-step="-5" aria-label="Riduci apnea 5s">−</button>
+            <div class="time-inputs">
+              <input id="apnea-min" type="number" min="0" max="15" value="2" inputmode="numeric" aria-label="Minuti apnea">
+              <span>:</span>
+              <input id="apnea-sec" type="number" min="0" max="59" value="00" inputmode="numeric" aria-label="Secondi apnea">
+            </div>
+            <button type="button" class="step-btn" data-step="5" aria-label="Aumenta apnea 5s">+</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Commutatore vincolo Ripetizioni / Tempo Totale -->
+      <div class="mode-switch-wrap">
+        <span class="mode-label">Imposta tramite:</span>
+        <div class="segmented-control" role="radiogroup" aria-label="Modalità di calcolo">
+          <button type="button" id="mode-reps" class="seg-btn active" data-mode="reps">Ripetizioni</button>
+          <button type="button" id="mode-time" class="seg-btn" data-mode="time">Tempo disponibile</button>
+        </div>
+      </div>
+
+      <div class="inputs-grid">
+        <!-- Ripetizioni -->
+        <div class="field-box" id="box-reps">
+          <div class="label-row">
+            <label for="reps-val">Ripetizioni</label>
+            <span class="lock-badge" id="lock-reps">Calcolato</span>
+          </div>
+          <div class="num-stepper" data-target="reps">
+            <button type="button" class="step-btn" data-step="-1" aria-label="Riduci ripetizioni">−</button>
+            <input id="reps-val" type="number" min="1" max="20" value="6" inputmode="numeric">
+            <button type="button" class="step-btn" data-step="1" aria-label="Aumenta ripetizioni">+</button>
+          </div>
+        </div>
+
+        <!-- Tempo disponibile / totale -->
+        <div class="field-box locked" id="box-time">
+          <div class="label-row">
+            <label for="total-min">Tempo totale</label>
+            <span class="lock-badge" id="lock-time">Calcolato</span>
+          </div>
+          <div class="time-stepper" data-target="total">
+            <button type="button" class="step-btn" data-step="-60" aria-label="Riduci tempo totale 1 min">−</button>
+            <div class="time-inputs">
+              <input id="total-min" type="number" min="1" max="90" value="15" inputmode="numeric" aria-label="Minuti totali">
+              <span>:</span>
+              <input id="total-sec" type="number" min="0" max="59" value="00" inputmode="numeric" aria-label="Secondi totali">
+            </div>
+            <button type="button" class="step-btn" data-step="60" aria-label="Aumenta tempo totale 1 min">+</button>
+          </div>
+        </div>
+      </div>
+
+      <p id="budget-warning" class="warning-text hidden"></p>
+
+      <!-- Riepilogo anteprima sequenza -->
+      <div class="preview-box">
+        <div class="preview-header">
+          <span>Sequenza generata <small>(passo fisso −15s, ultimo recupero 0:15)</small></span>
+          <strong id="preview-summary"></strong>
+        </div>
+        <div id="sequence-chips" class="sequence-chips"></div>
+      </div>
+
+      <button id="btn-start" class="primary-btn">
+        <span>Inizia immersione</span>
+      </button>
+    </section>
+
+    <!-- SEZIONE 2: GRAFICO PROGRESSI -->
+    <section class="glass-card chart-card" id="progress-section">
+      <div class="card-header">
+        <div class="title-with-info">
+          <h2 id="chart-title">Durata singola apnea</h2>
+          <button id="btn-chart-info" class="info-btn" aria-label="Spiegazione grafico" aria-expanded="false">i</button>
+        </div>
+        <span id="chart-count" class="muted-meta">0 sessioni</span>
+      </div>
+
+      <div id="chart-info-box" class="info-box hidden"></div>
+
+      <div class="chart-stage">
+        <svg id="progress-svg" viewBox="0 0 600 230" preserveAspectRatio="none" aria-label="Grafico andamento sessioni"></svg>
+        <div id="chart-empty" class="chart-empty">
+          Completa la tua prima tabella per visualizzare l'andamento nel tempo.
+        </div>
+        <div id="chart-tooltip" class="chart-tooltip hidden"></div>
+      </div>
+
+      <div class="metric-tabs" role="tablist" aria-label="Metrica grafico">
+        <button type="button" class="metric-btn active" data-metric="apnea">Apnea singola</button>
+        <button type="button" class="metric-btn" data-metric="totalApnea">Apnea totale</button>
+        <button type="button" class="metric-btn" data-metric="density">Densità CO2 %</button>
+      </div>
+    </section>
+
+    <!-- SEZIONE 3: STORICO SESSIONI -->
+    <section class="glass-card history-card">
+      <div class="card-header">
+        <h2>Storico sessioni</h2>
+        <div class="backup-actions">
+          <button type="button" id="btn-export" class="ghost-btn">Esporta JSON</button>
+          <label class="ghost-btn file-label">
+            Importa JSON
+            <input type="file" id="input-import" accept="application/json" hidden>
+          </label>
+        </div>
+      </div>
+      <div id="history-list" class="history-list">
+        <p class="empty-history">Nessuna sessione salvata finora.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- SCHERMATA TIMER A SCHERMO INTERO (DISCESA & ABISSO OLED) -->
+  <div id="dive-overlay" class="dive-overlay hidden" aria-live="polite">
+    <!-- Strato di oscuramento progressivo durante la discesa -->
+    <div id="depth-veil" class="depth-veil"></div>
+
+    <!-- Area centrale con micro-spostamento anti burn-in -->
+    <div id="timer-core" class="timer-core">
+      <div class="dive-meta">
+        <span id="dive-phase-label" class="phase-label">PREPARAZIONE</span>
+        <span id="dive-rep-label" class="rep-label">Serie 1 di 6</span>
+      </div>
+
+      <div class="ring-wrap">
+        <svg class="progress-ring" viewBox="0 0 240 240">
+          <circle class="ring-track" cx="120" cy="120" r="108"></circle>
+          <circle id="ring-bar" class="ring-bar" cx="120" cy="120" r="108"></circle>
+        </svg>
+        <div class="ring-center">
+          <div id="dive-clock" class="dive-clock">01:00</div>
+          <div id="dive-next" class="dive-next">Prossimo: Apnea 02:00</div>
+        </div>
+      </div>
+
+      <p id="abyss-hint" class="abyss-hint">In apnea lo schermo si spegne. Solleva o tocca per sbirciare.</p>
+
+      <div class="dive-controls">
+        <button type="button" id="btn-pause" class="dive-btn">Pausa</button>
+        <button type="button" id="btn-stop" class="dive-btn danger">Interrompi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE DI FINE SESSIONE -->
+  <div id="finish-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="finish-title">
+    <div class="glass-card modal-card">
+      <h2 id="finish-title">Tabella completata</h2>
+      <div id="finish-stats" class="finish-stats"></div>
+      <label class="note-label" for="session-note">Nota rapida (opzionale)</label>
+      <input id="session-note" type="text" maxlength="140" placeholder="Es. Contrazioni a 1:40, buon rilassamento">
+      <div class="modal-actions">
+        <button type="button" id="btn-discard" class="ghost-btn">Scarta</button>
+        <button type="button" id="btn-save-session" class="primary-btn">Salva nello storico</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

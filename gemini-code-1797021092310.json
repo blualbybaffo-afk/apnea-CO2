@@ -1,0 +1,19 @@
+{
+  "name": "Apnea CO2 — Abisso",
+  "short_name": "Apnea CO2",
+  "description": "Generatore e timer marino per tabelle CO2 di apnea con modalità Abisso OLED.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#041c32",
+  "theme_color": "#073b4c",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
