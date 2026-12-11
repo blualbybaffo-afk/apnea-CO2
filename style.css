@@ -33,9 +33,19 @@ html, body {
 #ocean-bg {
   position: fixed;
   inset: 0;
-  z-index: -2;
+  z-index: -3;
   background: linear-gradient(180deg, var(--sea-sun) 0%, var(--sea-top) 28%, var(--sea-mid) 68%, var(--sea-deep) 100%);
   overflow: hidden;
+}
+
+.home-surface-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 92px;
+  opacity: 0.72;
+  pointer-events: none;
 }
 
 .sun-rays {
@@ -145,6 +155,81 @@ html, body {
   12% { opacity: 0.72; }
   85% { opacity: 0.5; }
   100% { transform: translateY(-110vh) translateX(var(--sway, 16px)); opacity: 0; }
+}
+
+/* Livello continuo del Capodoglio:
+   - z-index -1 nel menu iniziale (dietro alle card)
+   - z-index 103 quando il timer è attivo (sopra al nero OLED dell'abisso) */
+.whale-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+body.diving-active .whale-layer {
+  z-index: 103;
+}
+
+.whale-mover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin-left: -66px;
+  margin-top: -28px;
+  will-change: transform;
+  color: rgba(4, 34, 52, 0.36);
+  transition: color 1.2s ease;
+}
+
+body.diving-active .whale-mover {
+  color: rgba(4, 34, 52, 0.44);
+}
+
+body.diving-apnea .whale-mover {
+  color: rgba(56, 189, 248, 0.3);
+}
+
+.sperm-whale-svg {
+  display: block;
+  fill: currentColor;
+  overflow: visible;
+}
+
+.whale-eye {
+  fill: rgba(255, 255, 255, 0.38);
+}
+
+body.diving-apnea .whale-eye {
+  fill: rgba(186, 230, 253, 0.45);
+}
+
+.whale-spout {
+  opacity: 0;
+  transform-origin: 168px 29px;
+  transition: opacity 0.25s ease;
+}
+
+.whale-spout.active {
+  opacity: 0.85;
+  animation: spoutSpray 0.95s ease-out forwards;
+}
+
+@keyframes spoutSpray {
+  0% { transform: scale(0.35) translateY(4px); opacity: 0.2; }
+  35% { transform: scale(1.05) translateY(0); opacity: 0.9; }
+  100% { transform: scale(1.18) translateY(-4px); opacity: 0; }
+}
+
+.whale-tail {
+  transform-origin: 34px 46px;
+  animation: whaleFluke 2.1s ease-in-out infinite alternate;
+}
+
+@keyframes whaleFluke {
+  0% { transform: rotate(-9deg); }
+  100% { transform: rotate(9deg); }
 }
 
 /* Bolle interattive sui click */
@@ -870,7 +955,7 @@ html, body {
 }
 
 /* =========================================
-   SCHERMATA IMMERSIONE, OBLÒ POLPO & CAPODOGLIO
+   SCHERMATA IMMERSIONE, OBLÒ POLPO & ABISSO OLED
    ========================================= */
 .dive-overlay {
   position: fixed;
@@ -890,14 +975,13 @@ html, body {
   background: #000000;
 }
 
-/* Linea luminosa della superficie marina in alto */
 .dive-surface {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
   height: 110px;
-  z-index: 1;
+  z-index: 101;
   pointer-events: none;
   transition: opacity 0.8s ease;
 }
@@ -917,7 +1001,7 @@ html, body {
 }
 
 .surface-crest {
-  stroke: rgba(235, 254, 255, 0.6);
+  stroke: rgba(235, 254, 255, 0.65);
   stroke-width: 3;
 }
 
@@ -926,68 +1010,21 @@ html, body {
   100% { transform: translateX(-50%); }
 }
 
+/* Velo nero (z-index 102: sta sotto il whale-layer che ha 103, così il capodoglio resta sempre visibile) */
 .depth-veil {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 102;
   background: #000000;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.16s linear;
 }
 
-/* Sagoma del Capodoglio (z-index 3: resta visibile sullo schermo nero OLED) */
-.whale-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.whale-mover {
-  position: absolute;
-  top: 0;
-  left: 0;
-  margin-left: -62px;
-  margin-top: -23.5px;
-  will-change: transform;
-  color: rgba(4, 34, 52, 0.42);
-  transition: color 1.2s ease, opacity 0.8s ease;
-}
-
-.dive-overlay.phase-apnea .whale-mover {
-  color: rgba(56, 189, 248, 0.28);
-}
-
-.sperm-whale-svg {
-  display: block;
-  fill: currentColor;
-  overflow: visible;
-}
-
-.whale-eye {
-  fill: rgba(255, 255, 255, 0.35);
-}
-
-.dive-overlay.phase-apnea .whale-eye {
-  fill: rgba(186, 230, 253, 0.42);
-}
-
-.whale-tail {
-  transform-origin: 34px 34px;
-  animation: whaleFluke 2.8s ease-in-out infinite alternate;
-}
-
-@keyframes whaleFluke {
-  0% { transform: rotate(-7deg); }
-  100% { transform: rotate(7deg); }
-}
-
-/* Area centrale con oblò e controlli */
+/* Area centrale con oblò e controlli (z-index 104) */
 .timer-core {
   position: relative;
-  z-index: 4;
+  z-index: 104;
   width: 100%;
   max-width: 420px;
   padding: 24px;
@@ -998,14 +1035,13 @@ html, body {
   transition: opacity 0.9s ease, transform 0.6s ease;
 }
 
-/* Modalità Abisso OLED: spegne oblò e controlli lasciando solo il capodoglio */
 .dive-overlay.abyss-blackout .timer-core {
   opacity: 0;
   pointer-events: none;
 }
 
 .dive-overlay.abyss-blackout.abyss-peek .timer-core {
-  opacity: 0.62;
+  opacity: 0.64;
   pointer-events: auto;
   transition: opacity 0.25s ease;
 }
@@ -1038,11 +1074,11 @@ html, body {
   color: var(--text-muted);
 }
 
-/* Oblò e testa del polpo */
+/* Oblò navale massiccio con bulloni, cerniera e maniglia */
 .porthole-wrap {
   position: relative;
-  width: 266px;
-  height: 266px;
+  width: 282px;
+  height: 270px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1051,28 +1087,43 @@ html, body {
 .porthole-svg {
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 12px 26px rgba(2, 16, 28, 0.45));
+  filter: drop-shadow(0 14px 28px rgba(2, 16, 28, 0.55));
 }
 
-.porthole-bezel {
-  stroke: rgba(186, 245, 255, 0.36);
-  transition: stroke 0.35s;
+.porthole-hardware {
+  fill: rgba(148, 224, 240, 0.5);
+  stroke: rgba(224, 252, 255, 0.35);
+  stroke-width: 1.4;
 }
 
-.porthole-rim {
-  stroke: rgba(255, 255, 255, 0.32);
+.porthole-outer-shadow {
+  stroke: rgba(2, 18, 30, 0.65);
+}
+
+.porthole-inner-lip {
+  stroke: rgba(224, 252, 255, 0.48);
 }
 
 .porthole-rivets circle {
-  fill: rgba(224, 252, 255, 0.62);
+  fill: rgba(235, 254, 255, 0.88);
+  stroke: rgba(3, 28, 44, 0.72);
+  stroke-width: 1.4;
 }
 
-.dive-overlay.phase-warn .porthole-bezel {
-  stroke: rgba(251, 191, 36, 0.72);
+.porthole-rivets line,
+.rivet-slot {
+  stroke: rgba(3, 28, 44, 0.75);
+  fill: rgba(3, 28, 44, 0.75);
+  stroke-width: 1.5;
+  stroke-linecap: round;
 }
 
-.dive-overlay.phase-apnea .porthole-bezel {
-  stroke: rgba(59, 130, 246, 0.55);
+.dive-overlay.phase-warn .porthole-outer-shadow {
+  stroke: rgba(251, 191, 36, 0.55);
+}
+
+.dive-overlay.phase-apnea .porthole-outer-shadow {
+  stroke: rgba(59, 130, 246, 0.45);
 }
 
 .octopus-bob {
@@ -1084,14 +1135,14 @@ html, body {
   100% { transform: translateY(3px) rotate(1.5deg); transform-origin: 120px 85px; }
 }
 
-.octo-head,
-.octo-body {
-  fill: rgba(103, 243, 222, 0.36);
+.octo-head {
+  fill: rgba(103, 243, 222, 0.38);
   transition: fill 0.4s;
 }
 
 .octo-body {
-  fill: rgba(56, 189, 248, 0.3);
+  fill: rgba(56, 189, 248, 0.32);
+  transition: fill 0.4s;
 }
 
 .octo-spot {
@@ -1099,31 +1150,31 @@ html, body {
 }
 
 .octo-eye-bg {
-  fill: rgba(240, 253, 255, 0.72);
+  fill: rgba(240, 253, 255, 0.75);
 }
 
 .octo-pupil {
-  fill: rgba(4, 28, 44, 0.78);
+  fill: rgba(4, 28, 44, 0.8);
 }
 
 .octo-shine {
-  fill: rgba(255, 255, 255, 0.9);
+  fill: rgba(255, 255, 255, 0.92);
 }
 
 .octo-mouth {
-  stroke: rgba(4, 28, 44, 0.55);
+  stroke: rgba(4, 28, 44, 0.58);
 }
 
 .dive-overlay.phase-warn .octo-head {
-  fill: rgba(251, 191, 36, 0.36);
+  fill: rgba(251, 191, 36, 0.38);
 }
 
 .dive-overlay.phase-apnea .octo-head {
-  fill: rgba(59, 130, 246, 0.34);
+  fill: rgba(59, 130, 246, 0.36);
 }
 
 .dive-overlay.phase-apnea .octo-body {
-  fill: rgba(37, 99, 235, 0.28);
+  fill: rgba(37, 99, 235, 0.3);
 }
 
 .ring-center {
