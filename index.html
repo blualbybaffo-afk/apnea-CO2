@@ -13,12 +13,56 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <!-- Sfondo marino di superficie: luce, pesci e bolle -->
+  <!-- Sfondo marino di superficie: luce, linea d'acqua, pesci e bolle -->
   <div id="ocean-bg" aria-hidden="true">
     <div class="sun-rays"></div>
     <div class="caustics"></div>
+    <div class="home-surface-line">
+      <svg class="surface-wave-svg" viewBox="0 0 1200 110" preserveAspectRatio="none">
+        <path class="surface-sky" d="M0,0 L1200,0 L1200,56 Q1050,76 900,56 T600,56 T300,56 T0,56 Z"/>
+        <path class="surface-crest" d="M0,56 Q150,36 300,56 T600,56 T900,56 T1200,56" fill="none"/>
+      </svg>
+    </div>
     <div id="ocean-life"></div>
     <div id="ambient-bubbles"></div>
+  </div>
+
+  <!-- Livello continuo del Capodoglio (visibile sia nel menu che sopra il nero OLED in apnea) -->
+  <div id="whale-layer" class="whale-layer" aria-hidden="true">
+    <div id="whale-mover" class="whale-mover">
+      <svg class="sperm-whale-svg" viewBox="0 0 190 80" width="132" height="56">
+        <!-- Soffio dal sfiatatoio (visibile quando affiora in superficie) -->
+        <g id="whale-spout" class="whale-spout">
+          <path d="M167,29 C165,16 157,9 148,7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M169,29 C171,15 178,9 185,9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="145" cy="6" r="2.2"/>
+          <circle cx="155" cy="4" r="1.8"/>
+          <circle cx="187" cy="8" r="2"/>
+          <circle cx="177" cy="5" r="1.6"/>
+        </g>
+
+        <!-- Coda propulsiva -->
+        <g id="whale-tail" class="whale-tail">
+          <path d="M36,46 L12,30 C16,38 17,43 15,46 C17,49 16,54 12,62 L36,46 Z"/>
+        </g>
+
+        <!-- Corpo del capodoglio -->
+        <path d="M32,46
+                 C44,39 60,33 76,32
+                 C83,28 90,28 96,31
+                 C118,28 146,26 166,30
+                 C173,32 176,38 175,47
+                 C174,53 169,56 161,56
+                 L136,56
+                 C131,56 128,58 125,59
+                 C104,61 78,58 58,54
+                 C46,51 38,49 32,46 Z"/>
+        <!-- Pinna pettorale -->
+        <path d="M122,56 C116,64 108,69 101,68 C105,62 109,58 112,55 Z"/>
+        <!-- Occhio -->
+        <circle class="whale-eye" cx="139" cy="49" r="1.7"/>
+      </svg>
+    </div>
   </div>
 
   <!-- Contenitore bolle interattive ai tocchi -->
@@ -186,9 +230,8 @@
     </section>
   </main>
 
-  <!-- SCHERMATA TIMER A SCHERMO INTERO (SUPERFICIE, OBLÒ CON POLPO & CAPODOGLIO ALWAYS-ON) -->
+  <!-- SCHERMATA TIMER A SCHERMO INTERO (SUPERFICIE, OBLÒ CON POLPO & ABISSO OLED) -->
   <div id="dive-overlay" class="dive-overlay hidden" aria-live="polite">
-    <!-- Linea luminosa della superficie marina -->
     <div id="dive-surface" class="dive-surface" aria-hidden="true">
       <svg class="surface-wave-svg" viewBox="0 0 1200 110" preserveAspectRatio="none">
         <path class="surface-sky" d="M0,0 L1200,0 L1200,56 Q1050,76 900,56 T600,56 T300,56 T0,56 Z"/>
@@ -196,33 +239,10 @@
       </svg>
     </div>
 
-    <!-- Velo nero progressivo per discesa e modalità Abisso OLED -->
+    <!-- Velo nero progressivo (sotto il capodoglio che ha z-index superiore) -->
     <div id="depth-veil" class="depth-veil" aria-hidden="true"></div>
 
-    <!-- Sagoma del capodoglio (sopra il velo nero: resta Always-On in apnea) -->
-    <div id="whale-layer" class="whale-layer" aria-hidden="true">
-      <div id="whale-mover" class="whale-mover">
-        <svg class="sperm-whale-svg" viewBox="0 0 180 68" width="124" height="47">
-          <g class="whale-tail">
-            <path d="M36,34 L12,18 C16,26 17,31 15,34 C17,37 16,42 12,50 L36,34 Z"/>
-          </g>
-          <path d="M32,34
-                   C44,27 60,21 76,20
-                   C83,16 90,16 96,19
-                   C118,16 146,14 166,18
-                   C173,20 176,26 175,35
-                   C174,41 169,44 161,44
-                   L136,44
-                   C131,44 128,46 125,47
-                   C104,49 78,46 58,42
-                   C46,39 38,37 32,34 Z"/>
-          <path d="M122,44 C116,52 108,57 101,56 C105,50 109,46 112,43 Z"/>
-          <circle class="whale-eye" cx="139" cy="37" r="1.7"/>
-        </svg>
-      </div>
-    </div>
-
-    <!-- Area centrale (Oblò + Polpo tempo totale + Secondi fase) -->
+    <!-- Area centrale con oblò rinforzato e controlli -->
     <div id="timer-core" class="timer-core">
       <div class="dive-meta">
         <span id="dive-phase-label" class="phase-label">PREPARAZIONE</span>
@@ -230,26 +250,45 @@
       </div>
 
       <div class="porthole-wrap">
-        <svg id="porthole-svg" class="porthole-svg" viewBox="0 0 240 240" aria-hidden="true">
+        <svg id="porthole-svg" class="porthole-svg" viewBox="-16 -10 272 260" aria-hidden="true">
           <defs>
             <clipPath id="porthole-clip">
-              <circle cx="120" cy="120" r="103"></circle>
+              <circle cx="120" cy="120" r="97"></circle>
             </clipPath>
             <radialGradient id="glass-grad" cx="35%" cy="25%" r="75%">
-              <stop offset="0%" stop-color="rgba(255, 255, 255, 0.18)"/>
-              <stop offset="55%" stop-color="rgba(12, 74, 110, 0.16)"/>
-              <stop offset="100%" stop-color="rgba(2, 18, 32, 0.45)"/>
+              <stop offset="0%" stop-color="rgba(255, 255, 255, 0.22)"/>
+              <stop offset="55%" stop-color="rgba(12, 74, 110, 0.2)"/>
+              <stop offset="100%" stop-color="rgba(2, 18, 32, 0.52)"/>
             </radialGradient>
+            <linearGradient id="bezel-metal" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="rgba(214, 248, 255, 0.56)"/>
+              <stop offset="50%" stop-color="rgba(116, 198, 218, 0.36)"/>
+              <stop offset="100%" stop-color="rgba(34, 102, 130, 0.58)"/>
+            </linearGradient>
           </defs>
 
-          <!-- Vetro di fondo dell'oblò -->
-          <circle cx="120" cy="120" r="103" fill="url(#glass-grad)"></circle>
+          <!-- Cerniera navale a sinistra -->
+          <g class="porthole-hardware">
+            <rect x="-4" y="102" width="16" height="36" rx="4"/>
+            <rect x="6" y="108" width="9" height="24" rx="2"/>
+            <circle cx="2" cy="110" r="2.2" class="rivet-slot"/>
+            <circle cx="2" cy="130" r="2.2" class="rivet-slot"/>
+          </g>
 
-          <!-- Testa del polpo che scende lungo l'oblò indicando il tempo totale della sessione -->
+          <!-- Maniglia / galletto di chiusura a destra -->
+          <g class="porthole-hardware">
+            <rect x="226" y="111" width="16" height="18" rx="4"/>
+            <path d="M236,96 L244,96 L241,144 L235,144 Z"/>
+            <circle cx="238" cy="120" r="3.4" class="rivet-slot"/>
+          </g>
+
+          <!-- Vetro di fondo dell'oblò -->
+          <circle cx="120" cy="120" r="97" fill="url(#glass-grad)"></circle>
+
+          <!-- Testa del polpo che scende lungo l'oblò (tempo totale sessione) -->
           <g clip-path="url(#porthole-clip)">
             <g id="octopus-mover">
               <g class="octopus-bob">
-                <!-- Tentacoli superiori che si aprono sotto la testa -->
                 <path class="octo-body" d="M84,104 C62,112 52,134 56,154 C62,140 70,126 84,122 Z"/>
                 <path class="octo-body" d="M95,112 C80,128 74,148 80,168 C86,152 92,136 102,126 Z"/>
                 <path class="octo-body" d="M111,116 C106,136 106,156 112,174 C116,156 118,138 120,124 Z"/>
@@ -257,43 +296,40 @@
                 <path class="octo-body" d="M145,112 C160,128 166,148 160,168 C154,152 148,136 138,126 Z"/>
                 <path class="octo-body" d="M156,104 C178,112 188,134 184,154 C178,140 170,126 156,122 Z"/>
 
-                <!-- Mantello / testa arrotondata del polpo -->
                 <path class="octo-head" d="M120,24 C84,24 68,54 72,84 C74,102 86,118 102,122 L138,122 C154,118 166,102 168,84 C172,54 156,24 120,24 Z"/>
-
-                <!-- Macchiette decorative morbide sul capo -->
                 <circle class="octo-spot" cx="101" cy="48" r="6"/>
                 <circle class="octo-spot" cx="114" cy="39" r="4"/>
                 <circle class="octo-spot" cx="141" cy="52" r="5"/>
 
-                <!-- Occhietti espressivi -->
                 <circle class="octo-eye-bg" cx="98" cy="88" r="9.5"/>
                 <circle class="octo-eye-bg" cx="142" cy="88" r="9.5"/>
                 <circle class="octo-pupil" cx="99.5" cy="89" r="5.2"/>
                 <circle class="octo-pupil" cx="140.5" cy="89" r="5.2"/>
                 <circle class="octo-shine" cx="96.5" cy="85.5" r="2.2"/>
                 <circle class="octo-shine" cx="137.5" cy="85.5" r="2.2"/>
-
-                <!-- Piccola espressione sorridente -->
                 <path class="octo-mouth" d="M113,102 Q120,108 127,102" fill="none" stroke-width="2.5" stroke-linecap="round"/>
               </g>
             </g>
           </g>
 
           <!-- Riflesso curvo del vetro -->
-          <path d="M52,68 A88,88 0 0,1 146,36" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="4" stroke-linecap="round"/>
+          <path d="M54,68 A84,84 0 0,1 144,38" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="4" stroke-linecap="round"/>
 
-          <!-- Cornice dell'oblò con bulloni stilizzati -->
-          <circle class="porthole-bezel" cx="120" cy="120" r="108" fill="none" stroke-width="10"/>
-          <circle class="porthole-rim" cx="120" cy="120" r="103" fill="none" stroke-width="2"/>
+          <!-- Ghiera massiccia dell'oblò con doppio bordo -->
+          <circle class="porthole-outer-shadow" cx="120" cy="120" r="115" fill="none" stroke-width="3"/>
+          <circle class="porthole-bezel" cx="120" cy="120" r="106" fill="none" stroke="url(#bezel-metal)" stroke-width="18"/>
+          <circle class="porthole-inner-lip" cx="120" cy="120" r="97" fill="none" stroke-width="3"/>
+
+          <!-- 8 Bulloni grandi con intaglio centrale -->
           <g class="porthole-rivets">
-            <circle cx="120" cy="12" r="2.6"/>
-            <circle cx="196.4" cy="43.6" r="2.6"/>
-            <circle cx="228" cy="120" r="2.6"/>
-            <circle cx="196.4" cy="196.4" r="2.6"/>
-            <circle cx="120" cy="228" r="2.6"/>
-            <circle cx="43.6" cy="196.4" r="2.6"/>
-            <circle cx="12" cy="120" r="2.6"/>
-            <circle cx="43.6" cy="43.6" r="2.6"/>
+            <g transform="translate(120,14)"><circle r="4.8"/><line x1="-2.6" y1="0" x2="2.6" y2="0"/></g>
+            <g transform="translate(195,45)"><circle r="4.8"/><line x1="-1.8" y1="-1.8" x2="1.8" y2="1.8"/></g>
+            <g transform="translate(226,120)"><circle r="4.8"/><line x1="0" y1="-2.6" x2="0" y2="2.6"/></g>
+            <g transform="translate(195,195)"><circle r="4.8"/><line x1="-1.8" y1="1.8" x2="1.8" y2="-1.8"/></g>
+            <g transform="translate(120,226)"><circle r="4.8"/><line x1="-2.6" y1="0" x2="2.6" y2="0"/></g>
+            <g transform="translate(45,195)"><circle r="4.8"/><line x1="-1.8" y1="-1.8" x2="1.8" y2="1.8"/></g>
+            <g transform="translate(14,120)"><circle r="4.8"/><line x1="0" y1="-2.6" x2="0" y2="2.6"/></g>
+            <g transform="translate(45,45)"><circle r="4.8"/><line x1="-1.8" y1="1.8" x2="1.8" y2="-1.8"/></g>
           </g>
         </svg>
 
