@@ -7,13 +7,24 @@
   const STORAGE_HISTORY = 'apnea_co2_history_v1';
 
   const SOUND_LABELS = {
+    random: 'Casuale',
     whale: 'Balena',
     dolphin: 'Delfino',
     spermwhale: 'Capodoglio',
+    orca: 'Orca',
+    beluga: 'Beluga',
     seal: 'Foca',
+    walrus: 'Tricheco',
+    grouper: 'Cernia',
+    seabass: 'Branzino',
     sonar: 'Sonar',
     none: 'Nessuno'
   };
+
+  const RANDOM_POOL = [
+    'whale', 'dolphin', 'spermwhale', 'orca', 'beluga',
+    'seal', 'walrus', 'grouper', 'seabass', 'sonar'
+  ];
 
   // --- STATO APPLICAZIONE ---
   let settings = {
@@ -29,17 +40,22 @@
   let activeMetric = 'apnea';
   let chartAnimValues = [];
   let chartAnimFrame = null;
+  let lastRandomSound = null;
 
-  // Stato Timer & Progresso Parziale
+  // Stato Timer & Progresso
   let phases = [];
   let currentPhaseIdx = 0;
   let phaseEndTime = 0;
   let phaseDurationMs = 0;
   let remainingMs = 0;
+  let totalSessionDurationMs = 1;
+  let elapsedBeforePhaseMs = 0;
+
   let isRunning = false;
   let isPaused = false;
   let timerInterval = null;
-  let tentacleRaf = null;
+  let diveAnimRaf = null;
+  let lastAnimRenderTs = 0;
   let lastBeepSec = null;
   let cueTriggered = false;
   let wakeLock = null;
@@ -53,6 +69,17 @@
   let completedRepsCount = 0;
   let completedApneaSec = 0;
   let completedRestSec = 0;
+
+  // Parametri traiettoria casuale del capodoglio per ogni apnea
+  let whalePath = {
+    dir: 1,
+    ampX: 0.28,
+    wobbleX: 0.05,
+    wobbleFreq: 2,
+    wobblePhase: 0,
+    depthRatio: 0.84,
+    surfaceSpeed: 0.00038
+  };
 
   // --- ELEMENTI DOM ---
   const el = {
@@ -89,16 +116,14 @@
     btnExport: document.getElementById('btn-export'),
     inputImport: document.getElementById('input-import'),
 
-    // Timer & Tentacolo
+    // Timer, Oblò Polpo & Capodoglio
     diveOverlay: document.getElementById('dive-overlay'),
     depthVeil: document.getElementById('depth-veil'),
+    whaleMover: document.getElementById('whale-mover'),
+    octopusMover: document.getElementById('octopus-mover'),
     timerCore: document.getElementById('timer-core'),
     phaseLabel: document.getElementById('dive-phase-label'),
     repLabel: document.getElementById('dive-rep-label'),
-    tentacleGhost: document.getElementById('tentacle-ghost'),
-    tentacleBody: document.getElementById('tentacle-body'),
-    tentacleCups: document.getElementById('tentacle-cups'),
-    tentacleBaseDot: document.getElementById('tentacle-base-dot'),
     diveClock: document.getElementById('dive-clock'),
     diveNext: document.getElementById('dive-next'),
     abyssHint: document.getElementById('abyss-hint'),
@@ -130,12 +155,26 @@
   // =========================================================
   const MarineAudio = {
     ctx: null,
+    noiseBuffer: null,
 
     init() {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
       if (!this.ctx) this.ctx = new AudioCtx();
       if (this.ctx.state === 'suspended') this.ctx.resume();
+    },
+
+    getNoiseBuffer() {
+      if (!this.ctx) return null;
+      if (this.noiseBuffer) return this.noiseBuffer;
+      const len = Math.floor(this.ctx.sampleRate * 0.4);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      this.noiseBuffer = buf;
+      return buf;
     },
 
     // Micro-bollicine soffuse al tocco dei pulsanti
@@ -190,15 +229,15 @@
       }
     },
 
-    // Impulso sonar morbido per conto alla rovescia -5..-1
-    playSonarTick(secLeft) {
+    // Impulso conto alla rovescia -5..-1
+    playCountdownTick(secLeft) {
       this.init();
       if (!this.ctx) return;
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
 
-      const freq = 420 + (5 - secLeft) * 35;
+      const freq = 390 + (5 - secLeft) * 32;
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now);
       osc.frequency.exponentialRampToValueAtTime(freq * 0.96, now + 0.18);
@@ -261,19 +300,35 @@
       });
     },
 
-    // Riproduce il suono scelto per i -20s
+    // Riproduce il suono scelto per i -20s (gestisce anche Casuale)
     playCue(type) {
       if (type === 'none') return;
       this.init();
       if (!this.ctx) return;
-      if (type === 'whale') this._whale();
-      else if (type === 'dolphin') this._dolphin();
-      else if (type === 'spermwhale') this._spermWhale();
-      else if (type === 'seal') this._seal();
-      else if (type === 'sonar') this._sonarPing();
+
+      let chosen = type;
+      if (type === 'random') {
+        const candidates = RANDOM_POOL.filter(id => id !== lastRandomSound);
+        chosen = candidates[Math.floor(Math.random() * candidates.length)];
+        lastRandomSound = chosen;
+      }
+
+      const map = {
+        whale: () => this._whale(),
+        dolphin: () => this._dolphin(),
+        spermwhale: () => this._spermWhale(),
+        orca: () => this._orca(),
+        beluga: () => this._beluga(),
+        seal: () => this._seal(),
+        walrus: () => this._walrus(),
+        grouper: () => this._grouper(),
+        seabass: () => this._seabass(),
+        sonar: () => this._sonarDeep()
+      };
+      if (map[chosen]) map[chosen]();
     },
 
-    // 1. Balena (canto armonico morbido con vibrato)
+    // 1. Balena
     _whale() {
       const now = this.ctx.currentTime;
       const osc1 = this.ctx.createOscillator();
@@ -323,16 +378,15 @@
       osc2.stop(now + 2.95);
     },
 
-    // 2. Delfino (click rapidi + fischio modulato)
+    // 2. Delfino
     _dolphin() {
       const now = this.ctx.currentTime;
-      // Breve treno di click di ecolocalizzazione
       for (let i = 0; i < 6; i++) {
         const t = now + i * 0.042;
         const cOsc = this.ctx.createOscillator();
         const cGain = this.ctx.createGain();
         cOsc.type = 'triangle';
-        cOsc.frequency.setValueAtTime(2600 + i * 90, t);
+        cOsc.frequency.setValueAtTime(2500 + i * 90, t);
         cOsc.frequency.exponentialRampToValueAtTime(900, t + 0.015);
         cGain.gain.setValueAtTime(0.001, t);
         cGain.gain.linearRampToValueAtTime(0.09, t + 0.003);
@@ -342,7 +396,6 @@
         cOsc.start(t);
         cOsc.stop(t + 0.02);
       }
-      // Fischio melodico ascendente-discendente
       const start = now + 0.28;
       const osc = this.ctx.createOscillator();
       const lfo = this.ctx.createOscillator();
@@ -351,12 +404,12 @@
 
       osc.type = 'sine';
       osc.frequency.setValueAtTime(1650, start);
-      osc.frequency.exponentialRampToValueAtTime(2750, start + 0.28);
-      osc.frequency.exponentialRampToValueAtTime(2100, start + 0.52);
-      osc.frequency.exponentialRampToValueAtTime(3100, start + 0.78);
+      osc.frequency.exponentialRampToValueAtTime(2700, start + 0.28);
+      osc.frequency.exponentialRampToValueAtTime(2050, start + 0.52);
+      osc.frequency.exponentialRampToValueAtTime(2950, start + 0.78);
 
       lfo.frequency.setValueAtTime(22, start);
-      lfoGain.gain.setValueAtTime(45, start);
+      lfoGain.gain.setValueAtTime(42, start);
       lfo.connect(lfoGain);
       lfoGain.connect(osc.frequency);
 
@@ -373,7 +426,7 @@
       osc.stop(start + 0.88);
     },
 
-    // 3. Capodoglio (coda ritmica di click profondi e risonanti)
+    // 3. Capodoglio (coda di click profondi)
     _spermWhale() {
       const now = this.ctx.currentTime;
       const pattern = [0, 0.34, 0.56, 0.76, 1.12];
@@ -403,7 +456,86 @@
       });
     },
 
-    // 4. Foca di Weddell (tipico richiamo discendente acquatico)
+    // 4. Orca (richiamo nasale e armonico con slittamento di tono)
+    _orca() {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const mod = this.ctx.createOscillator();
+      const modGain = this.ctx.createGain();
+      const bp = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(480, now);
+      osc.frequency.exponentialRampToValueAtTime(920, now + 0.32);
+      osc.frequency.exponentialRampToValueAtTime(790, now + 0.95);
+      osc.frequency.exponentialRampToValueAtTime(510, now + 1.38);
+
+      mod.frequency.setValueAtTime(34, now);
+      modGain.gain.setValueAtTime(18, now);
+      mod.connect(modGain);
+      modGain.connect(osc.frequency);
+
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1250, now);
+      bp.frequency.exponentialRampToValueAtTime(1650, now + 0.4);
+      bp.frequency.exponentialRampToValueAtTime(980, now + 1.38);
+      bp.Q.setValueAtTime(3.8, now);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.24, now + 0.1);
+      gain.gain.setValueAtTime(0.2, now + 1.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
+
+      osc.connect(bp);
+      bp.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      mod.start(now);
+      osc.start(now);
+      mod.stop(now + 1.5);
+      osc.stop(now + 1.5);
+    },
+
+    // 5. Beluga (trillo / cinguettio marino rapido)
+    _beluga() {
+      const now = this.ctx.currentTime;
+      const chirps = [
+        { t: 0, f1: 1900, f2: 2800, d: 0.14 },
+        { t: 0.18, f1: 2500, f2: 1850, d: 0.13 },
+        { t: 0.35, f1: 2100, f2: 3300, d: 0.19 },
+        { t: 0.6, f1: 2950, f2: 2300, d: 0.22 }
+      ];
+      chirps.forEach(c => {
+        const start = now + c.t;
+        const osc = this.ctx.createOscillator();
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(c.f1, start);
+        osc.frequency.exponentialRampToValueAtTime(c.f2, start + c.d);
+
+        lfo.frequency.setValueAtTime(42, start);
+        lfoGain.gain.setValueAtTime(75, start);
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(0.11, start + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + c.d);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        lfo.start(start);
+        osc.start(start);
+        lfo.stop(start + c.d + 0.02);
+        osc.stop(start + c.d + 0.02);
+      });
+    },
+
+    // 6. Foca
     _seal() {
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
@@ -439,25 +571,159 @@
       osc.stop(now + 1.6);
     },
 
-    // 5. Sonar sottomarino (ping puro con eco)
-    _sonarPing() {
+    // 7. Tricheco (tipico rintocco a campana subacquea)
+    _walrus() {
       const now = this.ctx.currentTime;
-      [
-        { delay: 0, vol: 0.22, dur: 1.35 },
-        { delay: 0.55, vol: 0.08, dur: 1.1 }
-      ].forEach(p => {
-        const t = now + p.delay;
+      const partials = [
+        { freq: 335, vol: 0.2, dur: 1.55 },
+        { freq: 694, vol: 0.11, dur: 1.1 },
+        { freq: 1082, vol: 0.055, dur: 0.72 }
+      ];
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1350, now);
+      lp.frequency.exponentialRampToValueAtTime(420, now + 1.5);
+      lp.connect(this.ctx.destination);
+
+      partials.forEach(p => {
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(1180, t);
-        gain.gain.setValueAtTime(0.001, t);
-        gain.gain.linearRampToValueAtTime(p.vol, t + 0.012);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + p.dur);
+        osc.frequency.setValueAtTime(p.freq, now);
+        osc.frequency.exponentialRampToValueAtTime(p.freq * 0.985, now + p.dur);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(p.vol, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + p.dur);
+
         osc.connect(gain);
+        gain.connect(lp);
+        osc.start(now);
+        osc.stop(now + p.dur + 0.04);
+      });
+    },
+
+    // 8. Cernia (colpo cupo e breve di vescica natatoria)
+    _grouper() {
+      const now = this.ctx.currentTime;
+      [0, 0.38].forEach((offset, idx) => {
+        const t = now + offset;
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(idx === 0 ? 148 : 132, t);
+        osc.frequency.exponentialRampToValueAtTime(76, t + 0.22);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(280, t);
+
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(idx === 0 ? 0.42 : 0.3, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+
+        osc.connect(filter);
+        filter.connect(gain);
         gain.connect(this.ctx.destination);
         osc.start(t);
-        osc.stop(t + p.dur + 0.05);
+        osc.stop(t + 0.34);
+      });
+    },
+
+    // 9. Branzino che scatta (impulso di pressione + scia d'acqua spostata)
+    _seabass() {
+      const now = this.ctx.currentTime;
+
+      // A) Colpo idrodinamico secco di scodata/bocca (udibile anche su speaker mobile)
+      const thump = this.ctx.createOscillator();
+      const thumpFilter = this.ctx.createBiquadFilter();
+      const thumpGain = this.ctx.createGain();
+
+      thump.type = 'triangle';
+      thump.frequency.setValueAtTime(235, now);
+      thump.frequency.exponentialRampToValueAtTime(58, now + 0.085);
+
+      thumpFilter.type = 'lowpass';
+      thumpFilter.frequency.setValueAtTime(480, now);
+      thumpFilter.frequency.exponentialRampToValueAtTime(140, now + 0.09);
+
+      thumpGain.gain.setValueAtTime(0.001, now);
+      thumpGain.gain.linearRampToValueAtTime(0.45, now + 0.008);
+      thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+      thump.connect(thumpFilter);
+      thumpFilter.connect(thumpGain);
+      thumpGain.connect(this.ctx.destination);
+      thump.start(now);
+      thump.stop(now + 0.14);
+
+      // B) Scia d'acqua turbolenta (rumore filtrato ovattato ~220ms)
+      const noiseBuf = this.getNoiseBuffer();
+      if (noiseBuf) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = noiseBuf;
+
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(760, now + 0.01);
+        bp.frequency.exponentialRampToValueAtTime(175, now + 0.24);
+        bp.Q.setValueAtTime(1.4, now);
+
+        const nGain = this.ctx.createGain();
+        nGain.gain.setValueAtTime(0.001, now + 0.01);
+        nGain.gain.linearRampToValueAtTime(0.32, now + 0.032);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+
+        src.connect(bp);
+        bp.connect(nGain);
+        nGain.connect(this.ctx.destination);
+        src.start(now + 0.01);
+        src.stop(now + 0.28);
+      }
+    },
+
+    // 10. Sonar grave ("plump" profondo + doppio eco ovattato)
+    _sonarDeep() {
+      const now = this.ctx.currentTime;
+      const echoes = [
+        { delay: 0,    vol: 0.34, cutoff: 480, dur: 0.95 },
+        { delay: 0.62, vol: 0.14, cutoff: 340, dur: 0.85 },
+        { delay: 1.24, vol: 0.055, cutoff: 250, dur: 0.75 }
+      ];
+
+      echoes.forEach(e => {
+        const t = now + e.delay;
+        const osc = this.ctx.createOscillator();
+        const sub = this.ctx.createOscillator();
+        const lp = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        // Leggera discesa iniziale di intonazione che dà il "plump" subacqueo
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(305, t);
+        osc.frequency.exponentialRampToValueAtTime(228, t + 0.12);
+
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(152, t);
+        sub.frequency.exponentialRampToValueAtTime(114, t + 0.12);
+
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(e.cutoff, t);
+
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(e.vol, t + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + e.dur);
+
+        osc.connect(lp);
+        sub.connect(lp);
+        lp.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc.start(t);
+        sub.start(t);
+        osc.stop(t + e.dur + 0.04);
+        sub.stop(t + e.dur + 0.04);
       });
     }
   };
@@ -522,6 +788,7 @@
     try {
       const savedSet = JSON.parse(localStorage.getItem(STORAGE_SETTINGS));
       if (savedSet) settings = { ...settings, ...savedSet };
+      if (!SOUND_LABELS[settings.cueSound]) settings.cueSound = 'whale';
     } catch (_) {}
 
     try {
@@ -695,85 +962,91 @@
   }
 
   // =========================================================
-  // 5. TENTACOLO DI POLPO RETRATTILE (SVG DINAMICO)
+  // 5. ANIMAZIONE POLPO (OBLÒ) & CAPODOGLIO (TRAIETTORIA CASUALE)
   // =========================================================
-  const TENTACLE_CX = 120;
-  const TENTACLE_CY = 120;
-  const TENTACLE_R = 102;
-  const TENTACLE_START = -Math.PI / 2;
-  const TENTACLE_MAX_SWEEP = Math.PI * 1.92;
-  const CUP_FRACS = Array.from({ length: 18 }, (_, i) => 0.06 + i * 0.048);
-
-  function buildTentaclePath(progress) {
-    if (progress <= 0.008) return '';
-    const sweep = progress * TENTACLE_MAX_SWEEP;
-    const steps = Math.max(12, Math.round(52 * progress));
-    const baseHalfW = 8.5 * Math.min(1, progress / 0.08);
-    const outer = [];
-    const inner = [];
-
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps; // 0 = base, 1 = punta
-      const angle = TENTACLE_START + t * sweep;
-      // Leggero movimento organico lungo il corpo e punta affusolata
-      const wave = Math.sin(t * Math.PI * 3) * 1.8 * t;
-      const tipCurl = t > 0.88 ? Math.pow((t - 0.88) / 0.12, 2) * 5.5 : 0;
-      const rMid = TENTACLE_R + wave - tipCurl;
-      const halfW = baseHalfW * Math.pow(1 - t, 0.78) + 0.9;
-
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      outer.push([TENTACLE_CX + (rMid + halfW) * cos, TENTACLE_CY + (rMid + halfW) * sin]);
-      inner.push([TENTACLE_CX + (rMid - halfW) * cos, TENTACLE_CY + (rMid - halfW) * sin]);
-    }
-
-    let d = `M ${outer[0][0].toFixed(2)} ${outer[0][1].toFixed(2)}`;
-    for (let i = 1; i < outer.length; i++) {
-      d += ` L ${outer[i][0].toFixed(2)} ${outer[i][1].toFixed(2)}`;
-    }
-    for (let i = inner.length - 1; i >= 0; i--) {
-      d += ` L ${inner[i][0].toFixed(2)} ${inner[i][1].toFixed(2)}`;
-    }
-    return d + ' Z';
+  function randomizeWhaleTrajectory() {
+    whalePath = {
+      dir: Math.random() < 0.5 ? 1 : -1,
+      ampX: 0.24 + Math.random() * 0.09,            // ampiezza laterale (24%–33% schermo)
+      wobbleX: 0.025 + Math.random() * 0.03,        // sinuosità morbida
+      wobbleFreq: 1.5 + Math.random() * 1.3,
+      wobblePhase: Math.random() * Math.PI * 2,
+      depthRatio: 0.78 + Math.random() * 0.1,       // profondità sul fondo (78%–88% altezza)
+      surfaceSpeed: 0.00034 + Math.random() * 0.0001
+    };
   }
 
-  function initTentacleGhost() {
-    el.tentacleGhost.setAttribute('d', buildTentaclePath(1));
-    el.tentacleCups.innerHTML = '';
-    CUP_FRACS.forEach(frac => {
-      const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      c.setAttribute('class', 'tentacle-cup');
-      c.dataset.frac = String(frac);
-      el.tentacleCups.appendChild(c);
-    });
+  function sampleWhaleDivePoint(u, W, H) {
+    const yTop = Math.max(82, H * 0.13);
+    const yBot = H * whalePath.depthRatio;
+    // Scende fluidamente da 0 -> 0.5, gira sul fondo a 0.5, risale da 0.5 -> 1.0
+    const y = yTop + (yBot - yTop) * Math.pow(Math.sin(Math.PI * u), 2);
+    // Spostamento orizzontale morbido da un lato all'altro con ondulazione casuale
+    const baseX = 0.5 * W - whalePath.dir * whalePath.ampX * W * Math.cos(Math.PI * u);
+    const waveX = whalePath.wobbleX * W * Math.sin(u * Math.PI * 2 * whalePath.wobbleFreq + whalePath.wobblePhase) * Math.sin(Math.PI * u);
+    const x = Math.max(70, Math.min(W - 70, baseX + waveX));
+    return { x, y };
   }
 
-  function renderTentacle(progress) {
-    const p = Math.max(0, Math.min(1, progress));
-    el.tentacleBody.setAttribute('d', buildTentaclePath(p));
-    el.tentacleBaseDot.setAttribute('r', (8.5 * Math.min(1, p / 0.08)).toFixed(2));
+  function updateWhaleAndOctopus(nowTs) {
+    const p = phases[currentPhaseIdx];
+    if (!p) return;
 
-    const sweep = p * TENTACLE_MAX_SWEEP;
-    const cups = el.tentacleCups.children;
-    for (let i = 0; i < cups.length; i++) {
-      const cup = cups[i];
-      const frac = Number(cup.dataset.frac);
-      if (frac > p - 0.03) {
-        cup.setAttribute('r', '0');
-        continue;
-      }
-      const relT = frac / p;
-      const angle = TENTACLE_START + frac * TENTACLE_MAX_SWEEP;
-      const wave = Math.sin(relT * Math.PI * 3) * 1.8 * relT;
-      const halfW = 8.5 * Math.pow(1 - relT, 0.78) + 0.9;
-      const rCup = TENTACLE_R + wave - halfW - 2.3;
-      const cupSize = Math.max(1.2, 3.1 * (1 - relT * 0.62));
-      const fade = Math.min(1, (p - 0.03 - frac) / 0.04);
+    const rem = isPaused ? remainingMs : Math.max(0, phaseEndTime - Date.now());
+    const elapsedInPhase = Math.max(0, phaseDurationMs - rem);
 
-      cup.setAttribute('cx', (TENTACLE_CX + rCup * Math.cos(angle)).toFixed(2));
-      cup.setAttribute('cy', (TENTACLE_CY + rCup * Math.sin(angle)).toFixed(2));
-      cup.setAttribute('r', (cupSize * fade).toFixed(2));
+    // 1) Aggiorna posizione testa del polpo nell'oblò (tempo totale sessione)
+    const isHiddenBlackout = el.diveOverlay.classList.contains('abyss-blackout') && !el.diveOverlay.classList.contains('abyss-peek');
+    if (!isHiddenBlackout) {
+      const totalElapsed = elapsedBeforePhaseMs + elapsedInPhase;
+      const sessionProg = Math.max(0, Math.min(1, totalElapsed / totalSessionDurationMs));
+      // 0% -> in alto nell'oblò (-6px), 100% -> sceso in fondo (+176px)
+      const octoY = -6 + sessionProg * 182;
+      el.octopusMover.setAttribute('transform', `translate(0, ${octoY.toFixed(1)})`);
     }
+
+    // 2) Aggiorna posizione e orientamento del capodoglio
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+
+    if (p.type === 'APNEA') {
+      const u = Math.max(0, Math.min(1, elapsedInPhase / phaseDurationMs));
+      const eps = 0.004;
+      const pNow = sampleWhaleDivePoint(u, W, H);
+      const pPrev = sampleWhaleDivePoint(Math.max(0, u - eps), W, H);
+      const pNext = sampleWhaleDivePoint(Math.min(1, u + eps), W, H);
+
+      const dx = pNext.x - pPrev.x;
+      const dy = pNext.y - pPrev.y;
+      const deg = Math.atan2(dy, dx) * (180 / Math.PI);
+      const flipY = whalePath.dir < 0 ? -1 : 1;
+
+      el.whaleMover.style.transform = `translate3d(${pNow.x.toFixed(1)}px, ${pNow.y.toFixed(1)}px, 0) rotate(${deg.toFixed(1)}deg) scaleY(${flipY})`;
+    } else {
+      // In superficie: nuota dolcemente in orizzontale appena sotto la cresta delle onde
+      const phase = nowTs * whalePath.surfaceSpeed;
+      const xFrac = 0.5 + 0.32 * Math.sin(phase);
+      const vx = Math.cos(phase);
+      const x = xFrac * W;
+      const y = Math.max(76, H * 0.13) + Math.sin(phase * 2.4) * 7;
+      const tilt = Math.cos(phase * 2.4) * 5 * (vx >= 0 ? 1 : -1);
+      const scaleX = vx >= 0 ? 1 : -1;
+
+      el.whaleMover.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scaleX(${scaleX}) rotate(${tilt.toFixed(1)}deg)`;
+    }
+  }
+
+  function diveAnimLoop(nowTs) {
+    if (!isRunning) return;
+    const isHiddenBlackout = el.diveOverlay.classList.contains('abyss-blackout') && !el.diveOverlay.classList.contains('abyss-peek');
+    // ~20 fps in modalità Abisso OLED per ridurre il carico batteria, 60 fps in superficie
+    const minDelta = isHiddenBlackout ? 50 : 16;
+
+    if (!isPaused && nowTs - lastAnimRenderTs >= minDelta) {
+      lastAnimRenderTs = nowTs;
+      updateWhaleAndOctopus(nowTs);
+    }
+    diveAnimRaf = requestAnimationFrame(diveAnimLoop);
   }
 
   // =========================================================
@@ -837,6 +1110,7 @@
     if (!el.diveOverlay.classList.contains('abyss-blackout')) return;
     el.diveOverlay.classList.add('abyss-peek');
     updateTimerVisuals(Math.max(0, phaseEndTime - Date.now()));
+    updateWhaleAndOctopus(performance.now());
     clearTimeout(peekTimer);
     peekTimer = setTimeout(() => {
       if (!isPaused) {
@@ -877,6 +1151,7 @@
     }
 
     if (p.type === 'APNEA') {
+      randomizeWhaleTrajectory();
       el.diveOverlay.classList.add('phase-apnea');
       el.depthVeil.style.opacity = '1';
       el.abyssHint.textContent = 'Solleva o tocca lo schermo per sbirciare il tempo.';
@@ -901,6 +1176,7 @@
     }
 
     updateTimerVisuals(phaseDurationMs);
+    updateWhaleAndOctopus(performance.now());
   }
 
   function updateTimerVisuals(remMs) {
@@ -909,13 +1185,6 @@
 
     const secCeil = Math.ceil(remMs / 1000);
     el.diveClock.textContent = formatMMSS(secCeil);
-
-    // Non ridisegna il tentacolo se lo schermo è completamente nero OLED
-    const isHiddenBlackout = el.diveOverlay.classList.contains('abyss-blackout') && !el.diveOverlay.classList.contains('abyss-peek');
-    if (!isHiddenBlackout) {
-      const progress = Math.max(0, Math.min(1, remMs / phaseDurationMs));
-      renderTentacle(progress);
-    }
 
     if (p.type !== 'APNEA') {
       if (remMs <= 10000) {
@@ -930,18 +1199,6 @@
     }
   }
 
-  function smoothTentacleLoop() {
-    if (!isRunning) return;
-    if (!isPaused) {
-      const rem = Math.max(0, phaseEndTime - Date.now());
-      const isHiddenBlackout = el.diveOverlay.classList.contains('abyss-blackout') && !el.diveOverlay.classList.contains('abyss-peek');
-      if (!isHiddenBlackout && phaseDurationMs > 0) {
-        renderTentacle(rem / phaseDurationMs);
-      }
-    }
-    tentacleRaf = requestAnimationFrame(smoothTentacleLoop);
-  }
-
   function tickTimer() {
     if (!isRunning || isPaused) return;
     const now = Date.now();
@@ -949,6 +1206,8 @@
 
     if (remainingMs <= 0) {
       const finishedPhase = phases[currentPhaseIdx];
+      elapsedBeforePhaseMs += finishedPhase.duration * 1000;
+
       if (finishedPhase.type === 'APNEA') {
         completedRepsCount++;
         completedApneaSec += finishedPhase.duration;
@@ -974,7 +1233,7 @@
         if (secCeil === 10) {
           MarineAudio.playBubbles(6, false);
         } else if (secCeil <= 5 && secCeil >= 1) {
-          MarineAudio.playSonarTick(secCeil);
+          MarineAudio.playCountdownTick(secCeil);
         }
       } else {
         if (!cueTriggered && p.duration >= 25 && secCeil === 20) {
@@ -993,21 +1252,26 @@
     await acquireWakeLock();
 
     phases = buildPhases(settings.prepSec, settings.apneaSec, settings.effectiveReps);
+    totalSessionDurationMs = Math.max(1000, phases.reduce((acc, p) => acc + p.duration * 1000, 0));
+    elapsedBeforePhaseMs = 0;
+
     completedRepsCount = 0;
     completedApneaSec = 0;
     completedRestSec = 0;
     isRunning = true;
     isPaused = false;
+    lastAnimRenderTs = 0;
     el.btnPause.textContent = 'Pausa';
     el.diveOverlay.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
 
+    randomizeWhaleTrajectory();
     startAntiBurnInShift();
     window.addEventListener('devicemotion', handleDeviceMotion);
     enterPhase(0);
     timerInterval = setInterval(tickTimer, 100);
-    cancelAnimationFrame(tentacleRaf);
-    tentacleRaf = requestAnimationFrame(smoothTentacleLoop);
+    cancelAnimationFrame(diveAnimRaf);
+    diveAnimRaf = requestAnimationFrame(diveAnimLoop);
   }
 
   function pauseForModal() {
@@ -1063,7 +1327,7 @@
     isRunning = false;
     isPaused = false;
     clearInterval(timerInterval);
-    cancelAnimationFrame(tentacleRaf);
+    cancelAnimationFrame(diveAnimRaf);
     clearTimeout(blackoutTimer);
     clearTimeout(peekTimer);
     stopAntiBurnInShift();
@@ -1252,7 +1516,6 @@
   }
 
   function drawSvgFrame(data, rawVals, normVals, yMin, yMax, meta) {
-    // Dimensioni reali del contenitore: impedisce qualsiasi deformazione/stretching
     const W = Math.max(280, Math.round(el.chartStage.clientWidth || 560));
     const H = Math.max(200, Math.round(el.chartStage.clientHeight || 240));
     el.progressSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -1261,7 +1524,6 @@
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
-    // Margine orizzontale intelligente quando ci sono pochissimi punti (2-3 sessioni)
     const sideInset = data.length === 2 ? plotW * 0.22 : data.length === 3 ? plotW * 0.12 : 0;
     const usableW = Math.max(40, plotW - sideInset * 2);
 
@@ -1564,7 +1826,6 @@
       el.btnChartInfo.setAttribute('aria-expanded', String(!hidden));
     });
 
-    // Ridisegna il grafico proporzionato quando cambia la larghezza dello schermo
     if (typeof ResizeObserver !== 'undefined') {
       new ResizeObserver(() => renderChart(false)).observe(el.chartStage);
     } else {
@@ -1616,7 +1877,6 @@
   loadData();
   createMarineLife();
   createAmbientBubbles();
-  initTentacleGhost();
   bindEvents();
   syncSoundUI();
   syncInputsFromSettings();
