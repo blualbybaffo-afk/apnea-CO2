@@ -171,7 +171,7 @@ body {
 .whale-layer {
   position: fixed;
   inset: 0;
-  z-index: -1;
+  z-index: 1;
   pointer-events: none;
   overflow: hidden;
 }
@@ -187,7 +187,7 @@ body.diving-active .whale-layer {
   margin-left: -66px;
   margin-top: -28px;
   will-change: transform;
-  color: rgba(4, 34, 52, 0.36);
+  color: rgba(2, 26, 42, 0.46);
   transition: color 1.2s ease;
 }
 
@@ -264,6 +264,8 @@ body.diving-apnea .whale-eye {
 
 /* Layout pagina unica */
 .container {
+  position: relative;
+  z-index: 2;
   max-width: 720px;
   margin: 0 auto;
   padding: max(18px, env(safe-area-inset-top)) 16px 52px;
