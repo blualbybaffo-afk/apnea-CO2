@@ -53,6 +53,7 @@
 
   let isRunning = false;
   let isPaused = false;
+  let systemBarsAreBlack = false;
   let timerInterval = null;
   let lastBeepSec = null;
   let cueTriggered = false;
@@ -80,7 +81,6 @@
     breaching: false,
     breachTimer: 0,
     spoutShown: false,
-    // Parametri traiettoria d'immersione (partono sempre dalla x,y attuale)
     diveStartX: 200,
     diveStartY: 90,
     diveBottomX: 300,
@@ -95,6 +95,7 @@
 
   // --- ELEMENTI DOM ---
   const el = {
+    metaThemeColor: document.getElementById('meta-theme-color'),
     prepMin: document.getElementById('prep-min'),
     prepSec: document.getElementById('prep-sec'),
     apneaMin: document.getElementById('apnea-min'),
@@ -578,11 +579,10 @@
       osc.stop(now + 1.6);
     },
 
-    // 7. Tricheco (doppio grugnito gutturale grave + colpi sordi, zero suono di campana)
+    // 7. Tricheco (doppio grugnito gutturale grave + colpi sordi)
     _walrus() {
       const now = this.ctx.currentTime;
 
-      // Doppio grugnito gutturale
       [
         { t: 0,    fStart: 138, fEnd: 92,  dur: 0.42 },
         { t: 0.52, fStart: 126, fEnd: 84,  dur: 0.46 }
@@ -598,7 +598,6 @@
         osc.frequency.setValueAtTime(g.fStart, start);
         osc.frequency.exponentialRampToValueAtTime(g.fEnd, start + g.dur);
 
-        // Modulazione ruvida delle corde vocali
         growl.type = 'sine';
         growl.frequency.setValueAtTime(36, start);
         growlGain.gain.setValueAtTime(22, start);
@@ -623,7 +622,6 @@
         osc.stop(start + g.dur + 0.03);
       });
 
-      // Due colpi sordi e cavi finali (tipici dei maschi in acqua)
       [1.08, 1.32].forEach(offset => {
         const t = now + offset;
         const knock = this.ctx.createOscillator();
@@ -1015,7 +1013,6 @@
     whaleState.targetY = 88;
   }
 
-  // Costruisce una traiettoria di immersione che parte ESATTAMENTE da (whaleState.x, whaleState.y)
   function planDiveFromCurrentWhalePosition() {
     const W = window.innerWidth || 400;
     const H = window.innerHeight || 750;
@@ -1024,14 +1021,12 @@
     whaleState.diveStartX = whaleState.x;
     whaleState.diveStartY = whaleState.y;
 
-    // Sceglie un punto sul fondo verso la direzione in cui sta già guardando
     const goRight = Math.cos(whaleState.angle) >= 0;
     const bottomMinX = goRight ? Math.max(margin, W * 0.48) : margin;
     const bottomMaxX = goRight ? (W - margin) : Math.min(W - margin, W * 0.52);
     whaleState.diveBottomX = bottomMinX + Math.random() * Math.max(30, bottomMaxX - bottomMinX);
     whaleState.diveBottomY = H * (0.78 + Math.random() * 0.09);
 
-    // Punto di risalita vicino alla superficie sul lato opposto
     const endMinX = goRight ? margin : Math.max(margin, W * 0.45);
     const endMaxX = goRight ? Math.min(W - margin, W * 0.55) : (W - margin);
     whaleState.diveEndX = endMinX + Math.random() * Math.max(30, endMaxX - endMinX);
@@ -1059,9 +1054,8 @@
   function stepSurfaceWhale(dt, nowSec) {
     const W = window.innerWidth || 400;
     const margin = 84;
-    const waterlineY = 56; // allinea la schiena del capodoglio con la cresta dell'onda a y=56
+    const waterlineY = 56;
 
-    // Timer emersione per respirare aria
     whaleState.surfaceTimer -= dt;
     if (whaleState.surfaceTimer <= 0 && !whaleState.breaching) {
       whaleState.breaching = true;
@@ -1071,7 +1065,6 @@
 
     if (whaleState.breaching) {
       whaleState.breachTimer -= dt;
-      // Sale fino al pelo dell'acqua, soffia e poi ridiscende
       whaleState.targetY = whaleState.breachTimer > 1.4 ? waterlineY : (86 + Math.random() * 14);
       if (!whaleState.spoutShown && whaleState.y <= waterlineY + 6) {
         whaleState.spoutShown = true;
@@ -1086,15 +1079,13 @@
       whaleState.targetY = 86 + Math.sin(nowSec * 0.55) * 14;
     }
 
-    // Inversione morbida vicino ai bordi dello schermo
     if (whaleState.x > W - margin && whaleState.dir === 1) {
       whaleState.dir = -1;
     } else if (whaleState.x < margin && whaleState.dir === -1) {
       whaleState.dir = 1;
     }
 
-    // Avanza lungo l'angolo corrente con nuoto ondulatorio
-    const speed = 34; // px/sec
+    const speed = 34;
     const dyGoal = whaleState.targetY - whaleState.y;
     const desiredPitch = Math.max(-0.34, Math.min(0.34, dyGoal * 0.015)) + Math.sin(nowSec * 2.9) * 0.06;
     const desiredAngle = whaleState.dir === 1 ? desiredPitch : (Math.PI - desiredPitch);
@@ -1109,8 +1100,6 @@
   }
 
   function stepDiveWhale(dt, nowSec, u) {
-    // u va da 0 (inizio apnea) a 1 (fine apnea):
-    // 0 -> 0.5 scende verso il fondo, 0.5 gira, 0.5 -> 1 risale in superficie
     let targetX, targetY;
     if (u <= 0.5) {
       const k = u / 0.5;
@@ -1133,14 +1122,12 @@
 
     if (Math.hypot(dx, dy) > 0.05) {
       const pathAngle = Math.atan2(dy, dx);
-      // Oscillazione attiva di nuoto sincronizzata con la coda (evita l'effetto traslazione rigida)
       const swimPitch = Math.sin(nowSec * 3.1) * 0.13;
       const desiredAngle = pathAngle + swimPitch;
       whaleState.angle = lerpAngle(whaleState.angle, desiredAngle, Math.min(1, dt * 4.5));
       whaleState.dir = Math.cos(whaleState.angle) >= 0 ? 1 : -1;
     }
 
-    // Rollata graduale quando inverte la direzione sul fondo (niente scatto!)
     const targetFlip = Math.cos(whaleState.angle) >= 0 ? 1 : -1;
     whaleState.flipY += (targetFlip - whaleState.flipY) * Math.min(1, dt * 4.2);
   }
@@ -1155,7 +1142,6 @@
     const rem = isRunning ? (isPaused ? remainingMs : Math.max(0, phaseEndTime - Date.now())) : 0;
     const elapsedInPhase = isRunning ? Math.max(0, phaseDurationMs - rem) : 0;
 
-    // 1) Aggiorna polpo nell'oblò (tempo totale sessione)
     if (isRunning) {
       const isHiddenBlackout = el.diveOverlay.classList.contains('abyss-blackout') && !el.diveOverlay.classList.contains('abyss-peek');
       if (!isHiddenBlackout) {
@@ -1166,7 +1152,6 @@
       }
     }
 
-    // 2) Aggiorna fisica del capodoglio (ininterrotta tra menu, respiro e apnea)
     if (!isPaused) {
       if (p && p.type === 'APNEA') {
         const u = Math.max(0, Math.min(1, elapsedInPhase / phaseDurationMs));
@@ -1176,7 +1161,6 @@
       }
     }
 
-    // Throttling a ~20 fps in modalità Abisso OLED per risparmiare batteria
     const isAbyssOled = isRunning && p && p.type === 'APNEA' && el.diveOverlay.classList.contains('abyss-blackout');
     const minPaintDelta = isAbyssOled ? 50 : 16;
 
@@ -1190,8 +1174,17 @@
   }
 
   // =========================================================
-  // 5. MOTORE TIMER, WAKE LOCK, DISCESA & ABISSO OLED
+  // 5. MOTORE TIMER, BARRE DI SISTEMA NERE, WAKE LOCK & ABISSO
   // =========================================================
+  function setSystemBarsBlack(isBlack) {
+    if (systemBarsAreBlack === isBlack) return;
+    systemBarsAreBlack = isBlack;
+    if (el.metaThemeColor) {
+      el.metaThemeColor.setAttribute('content', isBlack ? '#000000' : '#1496ad');
+    }
+    document.documentElement.classList.toggle('abyss-bar', isBlack);
+  }
+
   async function acquireWakeLock() {
     try {
       if ('wakeLock' in navigator) {
@@ -1291,6 +1284,7 @@
 
     if (p.type === 'APNEA') {
       planDiveFromCurrentWhalePosition();
+      setSystemBarsBlack(true);
       document.body.classList.add('diving-apnea');
       el.diveOverlay.classList.add('phase-apnea');
       el.depthVeil.style.opacity = '1';
@@ -1307,12 +1301,12 @@
         }
       }, 1200);
     } else {
+      setSystemBarsBlack(false);
       document.body.classList.remove('diving-apnea');
       el.abyssHint.textContent = p.type === 'PREP'
         ? 'Rilassa il respiro in superficie.'
         : 'Recupero in superficie — respira con calma.';
       if (idx > 0) {
-        // Appena riemerso dall'apnea fa un soffio d'aria in superficie
         whaleState.breaching = true;
         whaleState.breachTimer = 3.2;
         whaleState.spoutShown = false;
@@ -1336,9 +1330,11 @@
         el.phaseLabel.textContent = 'PREPARA IL RESPIRO';
         const descent = 1 - (remMs / 10000);
         el.depthVeil.style.opacity = (descent * 0.94).toFixed(3);
+        if (remMs <= 5000) setSystemBarsBlack(true);
       } else {
         el.diveOverlay.classList.remove('phase-warn');
         el.depthVeil.style.opacity = '0';
+        setSystemBarsBlack(false);
       }
     }
   }
@@ -1474,6 +1470,7 @@
     releaseWakeLock();
     window.removeEventListener('devicemotion', handleDeviceMotion);
 
+    setSystemBarsBlack(false);
     document.body.classList.remove('diving-active', 'diving-apnea');
     el.diveOverlay.classList.add('hidden');
     el.diveOverlay.classList.remove('phase-warn', 'phase-apnea', 'abyss-blackout', 'abyss-peek');
@@ -1481,7 +1478,6 @@
     el.abortModal.classList.add('hidden');
     document.body.style.overflow = '';
 
-    // Riporta dolcemente il capodoglio in superficie senza scatti
     whaleState.targetY = 88;
     if (aborted) pendingSession = null;
   }
@@ -1794,7 +1790,6 @@
   // 7. EVENT LISTENERS
   // =========================================================
   function bindEvents() {
-    // Menu selettore suono animale -20s
     el.btnSoundPicker.addEventListener('click', (e) => {
       e.stopPropagation();
       spawnTouchBubbles(e.clientX, e.clientY, 4, true);
@@ -1811,7 +1806,6 @@
         el.soundMenu.classList.add('hidden');
         el.btnSoundPicker.setAttribute('aria-expanded', 'false');
 
-        // Su Casuale fa sentire solo bolle per non confondere con un animale fisso
         if (settings.cueSound === 'random') {
           MarineAudio.playBubbles(7, true);
         } else {
@@ -1825,7 +1819,6 @@
       el.btnSoundPicker.setAttribute('aria-expanded', 'false');
     });
 
-    // Selezione diretta cliccando sui box Ripetizioni / Tempo disponibile
     [el.boxReps, el.boxTime].forEach(box => {
       box.addEventListener('click', (e) => {
         const targetMode = box.dataset.selectMode;
@@ -1841,7 +1834,6 @@
       });
     });
 
-    // Pulsanti stepper (- / +)
     document.querySelectorAll('.step-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
         if (btn.disabled) return;
@@ -1866,7 +1858,6 @@
       });
     });
 
-    // Input diretti da tastiera
     const readTimeInputs = (minEl, secEl, minVal, maxVal) => {
       const m = Math.max(0, parseInt(minEl.value, 10) || 0);
       const s = Math.max(0, Math.min(59, parseInt(secEl.value, 10) || 0));
@@ -1894,7 +1885,6 @@
       syncInputsFromSettings();
     });
 
-    // Avvio, Pausa, Interruzione Timer
     el.btnStart.addEventListener('click', (e) => {
       spawnTouchBubbles(e.clientX, e.clientY, 9, true);
       startDive();
@@ -1910,7 +1900,6 @@
       openAbortDialog();
     });
 
-    // Pulsanti Modale Interruzione
     el.btnAbortResume.addEventListener('click', () => {
       el.abortModal.classList.add('hidden');
       togglePause();
@@ -1925,7 +1914,6 @@
       completeSession(true);
     });
 
-    // Tap su schermo nero in apnea per sbirciare 4s
     el.diveOverlay.addEventListener('click', () => {
       if (el.diveOverlay.classList.contains('abyss-blackout')) {
         peekAbyssDisplay();
@@ -1938,7 +1926,6 @@
       }
     });
 
-    // Modale fine / salvataggio sessione
     el.btnDiscard.addEventListener('click', () => {
       pendingSession = null;
       el.finishModal.classList.add('hidden');
@@ -1957,7 +1944,6 @@
       el.finishModal.classList.add('hidden');
     });
 
-    // Metriche Grafico & Info (i)
     el.metricBtns.forEach(btn => {
       btn.addEventListener('click', (e) => {
         spawnTouchBubbles(e.clientX, e.clientY, 4, true);
@@ -1981,7 +1967,6 @@
       window.addEventListener('resize', () => renderChart(false));
     }
 
-    // Export / Import JSON
     el.btnExport.addEventListener('click', () => {
       const payload = JSON.stringify({ version: 2, settings, history }, null, 2);
       const blob = new Blob([payload], { type: 'application/json' });
