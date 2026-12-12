@@ -1174,8 +1174,29 @@
   }
 
   // =========================================================
-  // 5. MOTORE TIMER, BARRE DI SISTEMA NERE, WAKE LOCK & ABISSO
+  // 5. FULLSCREEN NATIVO, BARRE DI SISTEMA, WAKE LOCK & TIMER
   // =========================================================
+  function enterFullscreen() {
+    const docEl = document.documentElement;
+    const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    if (req && !document.fullscreenElement && !document.webkitFullscreenElement) {
+      try {
+        const res = req.call(docEl, { navigationUI: 'hide' });
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch (_) {}
+    }
+  }
+
+  function exitFullscreen() {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (exit && (document.fullscreenElement || document.webkitFullscreenElement)) {
+      try {
+        const res = exit.call(document);
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch (_) {}
+    }
+  }
+
   function setSystemBarsBlack(isBlack) {
     if (systemBarsAreBlack === isBlack) return;
     systemBarsAreBlack = isBlack;
@@ -1284,6 +1305,7 @@
 
     if (p.type === 'APNEA') {
       planDiveFromCurrentWhalePosition();
+      // Fallback: barra di stato nera sincronizzata esattamente allo 00:00 dell'apnea
       setSystemBarsBlack(true);
       document.body.classList.add('diving-apnea');
       el.diveOverlay.classList.add('phase-apnea');
@@ -1330,11 +1352,9 @@
         el.phaseLabel.textContent = 'PREPARA IL RESPIRO';
         const descent = 1 - (remMs / 10000);
         el.depthVeil.style.opacity = (descent * 0.94).toFixed(3);
-        if (remMs <= 5000) setSystemBarsBlack(true);
       } else {
         el.diveOverlay.classList.remove('phase-warn');
         el.depthVeil.style.opacity = '0';
-        setSystemBarsBlack(false);
       }
     }
   }
@@ -1387,6 +1407,8 @@
   }
 
   async function startDive() {
+    // Attiva subito il Fullscreen dentro il gesto diretto dell'utente
+    enterFullscreen();
     MarineAudio.init();
     await requestMotionPermissionIfNeeded();
     await acquireWakeLock();
@@ -1470,6 +1492,7 @@
     releaseWakeLock();
     window.removeEventListener('devicemotion', handleDeviceMotion);
 
+    exitFullscreen();
     setSystemBarsBlack(false);
     document.body.classList.remove('diving-active', 'diving-apnea');
     el.diveOverlay.classList.add('hidden');
