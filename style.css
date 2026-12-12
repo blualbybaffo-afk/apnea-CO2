@@ -25,6 +25,11 @@ html {
   min-height: 100%;
   background: var(--sea-deep);
   overflow-x: hidden;
+  transition: background 0.8s ease;
+}
+
+html.abyss-bar {
+  background: #000000;
 }
 
 body {
@@ -44,6 +49,11 @@ body {
   z-index: 0;
   background: linear-gradient(180deg, var(--sea-sun) 0%, var(--sea-top) 28%, var(--sea-mid) 68%, var(--sea-deep) 100%);
   overflow: hidden;
+  transition: opacity 0.6s ease;
+}
+
+html.abyss-bar #ocean-bg {
+  opacity: 0;
 }
 
 .home-surface-line {
@@ -166,7 +176,7 @@ body {
 }
 
 /* Livello continuo del Capodoglio:
-   - z-index -1 nel menu iniziale (dietro alle card)
+   - z-index 1 nel menu iniziale (sopra lo sfondo marino, dietro le card)
    - z-index 103 quando il timer è attivo (sopra al nero OLED dell'abisso) */
 .whale-layer {
   position: fixed;
@@ -970,6 +980,8 @@ body.diving-apnea .whale-eye {
 .dive-overlay {
   position: fixed;
   inset: 0;
+  height: 100dvh;
+  min-height: 100vh;
   z-index: 100;
   display: flex;
   align-items: center;
