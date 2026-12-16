@@ -1,4 +1,4 @@
-const CACHE_NAME = 'apnea-co2-v9';
+const CACHE_NAME = 'apnea-co2-v10';
 const ASSETS = [
   './',
   './index.html',

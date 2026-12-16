@@ -216,8 +216,12 @@ body.diving-active .whale-mover {
   color: rgba(4, 34, 52, 0.44);
 }
 
+body.diving-dark .whale-mover {
+  color: rgba(125, 211, 252, 0.36);
+}
+
 body.diving-apnea .whale-mover {
-  color: rgba(56, 189, 248, 0.3);
+  color: rgba(56, 189, 248, 0.34);
 }
 
 .sperm-whale-svg {
@@ -230,8 +234,9 @@ body.diving-apnea .whale-mover {
   fill: rgba(255, 255, 255, 0.38);
 }
 
+body.diving-dark .whale-eye,
 body.diving-apnea .whale-eye {
-  fill: rgba(186, 230, 253, 0.45);
+  fill: rgba(186, 230, 253, 0.5);
 }
 
 .whale-spout {
@@ -489,7 +494,23 @@ body.diving-apnea .whale-eye {
   gap: 7px;
 }
 
-.sound-opt {
+.settings-group-title {
+  font-size: 0.72rem;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent-bright);
+  padding-top: 6px;
+  border-top: 1px solid rgba(196, 246, 255, 0.14);
+}
+
+.settings-group-title:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.sound-opt,
+.rest-sound-opt {
   width: 100%;
   display: flex;
   align-items: center;
@@ -506,17 +527,20 @@ body.diving-apnea .whale-eye {
   transition: background 0.15s, border-color 0.15s;
 }
 
-.sound-opt:hover {
+.sound-opt:hover,
+.rest-sound-opt:hover {
   background: rgba(103, 243, 222, 0.14);
 }
 
-.sound-opt.selected {
+.sound-opt.selected,
+.rest-sound-opt.selected {
   background: rgba(103, 243, 222, 0.22);
   border-color: rgba(103, 243, 222, 0.65);
   color: #ffffff;
 }
 
-.sound-opt.selected::after {
+.sound-opt.selected::after,
+.rest-sound-opt.selected::after {
   content: "●";
   font-size: 0.58rem;
   color: var(--accent-bright);
@@ -757,12 +781,13 @@ body.diving-apnea .whale-eye {
 
 .sequence-chart-wrap {
   width: 100%;
-  height: 126px;
-  background: rgba(4, 28, 44, 0.48);
-  border: 1px solid rgba(196, 246, 255, 0.18);
-  border-radius: 14px;
+  height: 132px;
+  background: rgba(4, 28, 44, 0.5);
+  border: 1px solid rgba(196, 246, 255, 0.22);
+  border-radius: 16px;
   overflow: hidden;
   position: relative;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .sequence-svg {
@@ -770,70 +795,6 @@ body.diving-apnea .whale-eye {
   height: 100%;
   display: block;
   user-select: none;
-}
-
-.seq-seg {
-  cursor: pointer;
-  transition: opacity 0.15s, filter 0.15s;
-}
-
-.seq-seg:hover,
-.seq-seg.active {
-  filter: brightness(1.22);
-}
-
-.seq-seg.active .seq-bar {
-  stroke: #ffffff;
-  stroke-width: 1.6;
-}
-
-.sequence-footer {
-  margin-top: 9px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  font-size: 0.76rem;
-}
-
-.sequence-legend {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  color: var(--text-muted);
-}
-
-.leg-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.leg-dot {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: 3px;
-}
-
-.leg-prep {
-  background: #5eead4;
-}
-
-.leg-apnea {
-  background: #38bdf8;
-}
-
-.leg-rest {
-  background: #fbbf24;
-}
-
-.sequence-detail {
-  color: #e6f7ff;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  margin-left: auto;
 }
 
 /* Pulsanti principali */
@@ -850,11 +811,29 @@ body.diving-apnea .whale-eye {
   letter-spacing: 0.02em;
   cursor: pointer;
   box-shadow: 0 8px 24px rgba(4, 34, 52, 0.32);
-  transition: transform 0.15s, box-shadow 0.2s;
+  transition: transform 0.15s, box-shadow 0.2s, filter 0.2s;
 }
 
 .primary-btn:active {
   transform: scale(0.98);
+}
+
+.dive-cta-btn {
+  margin-top: 16px;
+  padding: 16px 22px;
+  background: linear-gradient(135deg, #fbbf24 0%, #fb923c 52%, #f97316 100%);
+  color: #041b2b;
+  font-size: 1.12rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid rgba(254, 243, 199, 0.55);
+  box-shadow: 0 10px 28px rgba(249, 115, 22, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.dive-cta-btn:hover {
+  filter: brightness(1.06);
+  box-shadow: 0 12px 32px rgba(249, 115, 22, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 
 .danger-btn {
@@ -1178,7 +1157,8 @@ body.diving-apnea .whale-eye {
   overflow: hidden;
 }
 
-.dive-overlay.phase-apnea {
+.dive-overlay.phase-apnea,
+.dive-overlay.abyss-blackout {
   background: #000000;
 }
 
@@ -1193,7 +1173,8 @@ body.diving-apnea .whale-eye {
   transition: opacity 0.8s ease;
 }
 
-.dive-overlay.phase-apnea .dive-surface {
+.dive-overlay.phase-apnea .dive-surface,
+.dive-overlay.abyss-blackout .dive-surface {
   opacity: 0;
 }
 

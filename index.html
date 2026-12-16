@@ -153,27 +153,19 @@
 
       <p id="budget-warning" class="warning-text hidden"></p>
 
-      <!-- Riepilogo anteprima sequenza (grafico profilo immersione) -->
+      <!-- Riepilogo anteprima sequenza (profilo minimal superficie / apnea) -->
       <div class="preview-box">
         <div class="preview-header">
-          <span>Profilo tabella <small>(recuperi −15s fino a 0:15)</small></span>
+          <span>Profilo tabella</span>
           <strong id="preview-summary"></strong>
         </div>
         <div class="sequence-chart-wrap" id="sequence-chart-wrap">
-          <svg id="sequence-svg" class="sequence-svg" role="img" aria-label="Grafico temporale delle fasi di preparazione, apnea e recupero"></svg>
-        </div>
-        <div class="sequence-footer">
-          <div class="sequence-legend" aria-hidden="true">
-            <span class="leg-item"><i class="leg-dot leg-prep"></i>Prep</span>
-            <span class="leg-item"><i class="leg-dot leg-apnea"></i>Apnea</span>
-            <span class="leg-item"><i class="leg-dot leg-rest"></i>Recupero</span>
-          </div>
-          <span id="sequence-detail" class="sequence-detail">Tocca una fase per i dettagli</span>
+          <svg id="sequence-svg" class="sequence-svg" role="img" aria-label="Profilo temporale della tabella tra superficie e apnea"></svg>
         </div>
       </div>
 
-      <button id="btn-start" class="primary-btn">
-        <span>Inizia immersione</span>
+      <button id="btn-start" class="primary-btn dive-cta-btn">
+        <span>Immersione</span>
       </button>
     </section>
 
@@ -378,31 +370,31 @@
       </div>
 
       <div class="settings-body">
-        <!-- Anticipo suono di avviso -->
+        <!-- SEZIONE A: AVVISO IN APNEA (SOTT'ACQUA) -->
+        <div class="settings-group-title">In apnea (sott'acqua)</div>
+
         <div class="settings-section">
           <div class="settings-label-row">
             <label for="cue-advance-val">Anticipo avviso fine apnea</label>
             <span id="cue-advance-badge" class="settings-badge">−20s</span>
           </div>
-          <p class="settings-hint">Quanto prima della fine dell'apnea vuoi sentire il suono di avviso.</p>
+          <p class="settings-hint">Quanto prima della fine dell'apnea suona l'avviso marino.</p>
           <div class="num-stepper settings-stepper" data-target="cueAdvance">
-            <button type="button" class="step-btn" data-step="-5" aria-label="Riduci anticipo avviso di 5 secondi">−</button>
+            <button type="button" class="step-btn" data-step="-5" aria-label="Riduci anticipo avviso apnea di 5 secondi">−</button>
             <div class="time-inputs min-only">
-              <input id="cue-advance-val" type="number" min="5" max="60" step="5" value="20" inputmode="numeric" aria-label="Secondi di anticipo avviso">
+              <input id="cue-advance-val" type="number" min="5" max="60" step="5" value="20" inputmode="numeric" aria-label="Secondi di anticipo avviso apnea">
               <span class="unit-label">sec</span>
             </div>
-            <button type="button" class="step-btn" data-step="5" aria-label="Aumenta anticipo avviso di 5 secondi">+</button>
+            <button type="button" class="step-btn" data-step="5" aria-label="Aumenta anticipo avviso apnea di 5 secondi">+</button>
           </div>
         </div>
 
-        <!-- Selezione suono di avviso -->
         <div class="settings-section">
           <div class="settings-label-row">
-            <span class="settings-label">Suono di avviso</span>
+            <span class="settings-label">Suono avviso apnea</span>
             <span id="current-sound-label" class="settings-badge">Balena</span>
           </div>
-          <p class="settings-hint">Tocca un suono per ascoltare l'anteprima e selezionarlo.</p>
-          <div id="sound-grid" class="sound-grid" role="radiogroup" aria-label="Suono di avviso">
+          <div id="sound-grid" class="sound-grid" role="radiogroup" aria-label="Suono avviso apnea">
             <button type="button" class="sound-opt" data-sound="random" role="radio" aria-checked="false">Casuale</button>
             <button type="button" class="sound-opt" data-sound="whale" role="radio" aria-checked="true">Balena</button>
             <button type="button" class="sound-opt" data-sound="dolphin" role="radio" aria-checked="false">Delfino</button>
@@ -418,10 +410,64 @@
           </div>
         </div>
 
+        <!-- SEZIONE B: AVVISO IN SUPERFICIE (RESPIRO / RECUPERO) -->
+        <div class="settings-group-title">In superficie (respiro)</div>
+
+        <div class="settings-section">
+          <div class="settings-label-row">
+            <label for="rest-cue-advance-val">Anticipo avviso respiro</label>
+            <span id="rest-cue-advance-badge" class="settings-badge">−10s</span>
+          </div>
+          <p class="settings-hint">Quanto prima della reimmersione suona l'avviso di superficie.</p>
+          <div class="num-stepper settings-stepper" data-target="restCueAdvance">
+            <button type="button" class="step-btn" data-step="-5" aria-label="Riduci anticipo avviso respiro di 5 secondi">−</button>
+            <div class="time-inputs min-only">
+              <input id="rest-cue-advance-val" type="number" min="5" max="60" step="5" value="10" inputmode="numeric" aria-label="Secondi di anticipo avviso respiro">
+              <span class="unit-label">sec</span>
+            </div>
+            <button type="button" class="step-btn" data-step="5" aria-label="Aumenta anticipo avviso respiro di 5 secondi">+</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-label-row">
+            <span class="settings-label">Suono avviso superficie</span>
+            <span id="current-rest-sound-label" class="settings-badge">Gabbiano</span>
+          </div>
+          <div id="rest-sound-grid" class="sound-grid" role="radiogroup" aria-label="Suono avviso superficie">
+            <button type="button" class="rest-sound-opt" data-rest-sound="random" role="radio" aria-checked="false">Casuale</button>
+            <button type="button" class="rest-sound-opt" data-rest-sound="seagull" role="radio" aria-checked="true">Gabbiano</button>
+            <button type="button" class="rest-sound-opt" data-rest-sound="waves" role="radio" aria-checked="false">Onde</button>
+            <button type="button" class="rest-sound-opt" data-rest-sound="pelican" role="radio" aria-checked="false">Pellicano</button>
+            <button type="button" class="rest-sound-opt" data-rest-sound="albatross" role="radio" aria-checked="false">Albatros</button>
+            <button type="button" class="rest-sound-opt" data-rest-sound="sealion" role="radio" aria-checked="false">Leone marino</button>
+            <button type="button" class="rest-sound-opt" data-rest-sound="crickets" role="radio" aria-checked="false">Cicale</button>
+            <button type="button" class="rest-sound-opt" data-rest-sound="wind" role="radio" aria-checked="false">Brezza</button>
+            <button type="button" class="rest-sound-opt" data-rest-sound="buoy" role="radio" aria-checked="false">Boa</button>
+            <button type="button" class="rest-sound-opt" data-rest-sound="none" role="radio" aria-checked="false">Nessuno</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-label-row">
+            <label for="countdown-val">Countdown ultimo respiro</label>
+            <span id="countdown-badge" class="settings-badge">5s</span>
+          </div>
+          <p class="settings-hint">Quanti secondi prima di immergerti partono i tick del conto alla rovescia (0 = spento).</p>
+          <div class="num-stepper settings-stepper" data-target="countdown">
+            <button type="button" class="step-btn" data-step="-1" aria-label="Riduci countdown di 1 secondo">−</button>
+            <div class="time-inputs min-only">
+              <input id="countdown-val" type="number" min="0" max="15" step="1" value="5" inputmode="numeric" aria-label="Secondi countdown ultimo respiro">
+              <span class="unit-label">sec</span>
+            </div>
+            <button type="button" class="step-btn" data-step="1" aria-label="Aumenta countdown di 1 secondo">+</button>
+          </div>
+        </div>
+
         <!-- Versione e data aggiornamento -->
         <div class="settings-footer">
           <span class="version-label">Apnea CO2 — Abisso</span>
-          <span id="app-version-info" class="version-meta">Versione 1.9 · Aggiornata il 16 dic 2026</span>
+          <span id="app-version-info" class="version-meta">Versione 2.0 · Aggiornata il 16 dic 2026</span>
         </div>
       </div>
     </div>

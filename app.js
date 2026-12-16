@@ -3,7 +3,7 @@
 
   const STEP_REST = 15;
   const MIN_REST = 15;
-  const APP_VERSION = '1.9';
+  const APP_VERSION = '2.0';
   const APP_UPDATED = '16 dic 2026';
   const STORAGE_SETTINGS = 'apnea_co2_settings_v2';
   const STORAGE_HISTORY = 'apnea_co2_history_v1';
@@ -28,6 +28,24 @@
     'seal', 'walrus', 'grouper', 'seabass', 'sonar'
   ];
 
+  const REST_SOUND_LABELS = {
+    random: 'Casuale',
+    seagull: 'Gabbiano',
+    waves: 'Onde',
+    pelican: 'Pellicano',
+    albatross: 'Albatros',
+    sealion: 'Leone marino',
+    crickets: 'Cicale',
+    wind: 'Brezza',
+    buoy: 'Boa',
+    none: 'Nessuno'
+  };
+
+  const REST_RANDOM_POOL = [
+    'seagull', 'waves', 'pelican', 'albatross',
+    'sealion', 'crickets', 'wind', 'buoy'
+  ];
+
   // --- STATO APPLICAZIONE ---
   let settings = {
     prepSec: 60,
@@ -36,7 +54,10 @@
     reps: 6,
     totalBudgetMin: 15,
     cueSound: 'whale',
-    cueAdvanceSec: 20
+    cueAdvanceSec: 20,
+    restCueSound: 'seagull',
+    restCueAdvanceSec: 10,
+    countdownSec: 5
   };
 
   let history = [];
@@ -44,6 +65,7 @@
   let chartAnimValues = [];
   let chartAnimFrame = null;
   let lastRandomSound = null;
+  let lastRandomRestSound = null;
 
   // Stato Timer & Progresso
   let phases = [];
@@ -60,6 +82,7 @@
   let timerInterval = null;
   let lastBeepSec = null;
   let cueTriggered = false;
+  let restCueTriggered = false;
   let wakeLock = null;
   let blackoutTimer = null;
   let peekTimer = null;
@@ -111,7 +134,6 @@
     previewSummary: document.getElementById('preview-summary'),
     sequenceChartWrap: document.getElementById('sequence-chart-wrap'),
     sequenceSvg: document.getElementById('sequence-svg'),
-    sequenceDetail: document.getElementById('sequence-detail'),
     btnStart: document.getElementById('btn-start'),
 
     // Dialog Impostazioni
@@ -121,6 +143,12 @@
     cueAdvanceBadge: document.getElementById('cue-advance-badge'),
     currentSoundLabel: document.getElementById('current-sound-label'),
     soundOpts: document.querySelectorAll('.sound-opt'),
+    restCueAdvanceVal: document.getElementById('rest-cue-advance-val'),
+    restCueAdvanceBadge: document.getElementById('rest-cue-advance-badge'),
+    currentRestSoundLabel: document.getElementById('current-rest-sound-label'),
+    restSoundOpts: document.querySelectorAll('.rest-sound-opt'),
+    countdownVal: document.getElementById('countdown-val'),
+    countdownBadge: document.getElementById('countdown-badge'),
     appVersionInfo: document.getElementById('app-version-info'),
 
     // Grafico e Storico
@@ -775,6 +803,354 @@
         osc.stop(t + e.dur + 0.04);
         sub.stop(t + e.dur + 0.04);
       });
+    },
+
+    // Suono distinto di FINE SESSIONE (arpeggio luminoso + accordo finale)
+    playSessionComplete() {
+      this.init();
+      if (!this.ctx) return;
+      this.playBubbles(8, true);
+      const now = this.ctx.currentTime + 0.12;
+      const notes = [
+        { f: 523.25, t: 0,    dur: 0.75, vol: 0.17 }, // C5
+        { f: 659.25, t: 0.14, dur: 0.8,  vol: 0.17 }, // E5
+        { f: 783.99, t: 0.28, dur: 0.9,  vol: 0.18 }, // G5
+        { f: 1046.5, t: 0.44, dur: 1.35, vol: 0.2 }   // C6
+      ];
+      notes.forEach(n => {
+        const start = now + n.t;
+        const osc = this.ctx.createOscillator();
+        const over = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const overGain = this.ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(n.f, start);
+        over.type = 'triangle';
+        over.frequency.setValueAtTime(n.f * 2, start);
+
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(n.vol, start + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + n.dur);
+
+        overGain.gain.setValueAtTime(0.001, start);
+        overGain.gain.linearRampToValueAtTime(n.vol * 0.22, start + 0.02);
+        overGain.gain.exponentialRampToValueAtTime(0.001, start + n.dur * 0.55);
+
+        osc.connect(gain);
+        over.connect(overGain);
+        overGain.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc.start(start);
+        over.start(start);
+        osc.stop(start + n.dur + 0.04);
+        over.stop(start + n.dur + 0.04);
+      });
+    },
+
+    getLongNoiseBuffer() {
+      if (!this.ctx) return null;
+      if (this.longNoiseBuffer) return this.longNoiseBuffer;
+      const len = Math.floor(this.ctx.sampleRate * 2.2);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + white * 0.029;
+        b1 = 0.985 * b1 + white * 0.032;
+        b2 = 0.950 * b2 + white * 0.048;
+        data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.08) * 1.8));
+      }
+      this.longNoiseBuffer = buf;
+      return buf;
+    },
+
+    // Avvisi di SUPERFICIE (animali costieri, onde, brezza, boa)
+    playSurfaceCue(type) {
+      if (type === 'none') return;
+      this.init();
+      if (!this.ctx) return;
+
+      let chosen = type;
+      if (type === 'random') {
+        const candidates = REST_RANDOM_POOL.filter(id => id !== lastRandomRestSound);
+        chosen = candidates[Math.floor(Math.random() * candidates.length)];
+        lastRandomRestSound = chosen;
+      }
+
+      const map = {
+        seagull: () => this._seagull(),
+        waves: () => this._waves(),
+        pelican: () => this._pelican(),
+        albatross: () => this._albatross(),
+        sealion: () => this._sealion(),
+        crickets: () => this._crickets(),
+        wind: () => this._wind(),
+        buoy: () => this._buoy()
+      };
+      if (map[chosen]) map[chosen]();
+    },
+
+    // S1. Gabbiano
+    _seagull() {
+      const now = this.ctx.currentTime;
+      const calls = [
+        { t: 0,    f1: 1180, fPeak: 1780, f2: 860, dur: 0.44 },
+        { t: 0.52, f1: 1120, fPeak: 1620, f2: 780, dur: 0.48 }
+      ];
+      calls.forEach(c => {
+        const start = now + c.t;
+        const osc = this.ctx.createOscillator();
+        const harm = this.ctx.createOscillator();
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        const bp = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(c.f1, start);
+        osc.frequency.exponentialRampToValueAtTime(c.fPeak, start + c.dur * 0.35);
+        osc.frequency.exponentialRampToValueAtTime(c.f2, start + c.dur);
+
+        harm.type = 'triangle';
+        harm.frequency.setValueAtTime(c.f1 * 1.5, start);
+        harm.frequency.exponentialRampToValueAtTime(c.fPeak * 1.5, start + c.dur * 0.35);
+        harm.frequency.exponentialRampToValueAtTime(c.f2 * 1.4, start + c.dur);
+
+        lfo.frequency.setValueAtTime(24, start);
+        lfoGain.gain.setValueAtTime(22, start);
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1600, start);
+        bp.Q.setValueAtTime(2.6, start);
+
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(0.2, start + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + c.dur);
+
+        osc.connect(bp);
+        harm.connect(bp);
+        bp.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        lfo.start(start);
+        osc.start(start);
+        harm.start(start);
+        lfo.stop(start + c.dur + 0.03);
+        osc.stop(start + c.dur + 0.03);
+        harm.stop(start + c.dur + 0.03);
+      });
+    },
+
+    // S2. Onde che si infrangono
+    _waves() {
+      const buf = this.getLongNoiseBuffer();
+      if (!buf) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(260, now);
+      lp.frequency.exponentialRampToValueAtTime(1150, now + 0.72);
+      lp.frequency.exponentialRampToValueAtTime(220, now + 1.95);
+      lp.Q.setValueAtTime(1.1, now);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.42, now + 0.68);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 2.05);
+
+      src.connect(lp);
+      lp.connect(gain);
+      gain.connect(this.ctx.destination);
+      src.start(now);
+      src.stop(now + 2.1);
+    },
+
+    // S3. Pellicano (schiocco di becco + verso gutturale basso)
+    _pelican() {
+      const now = this.ctx.currentTime;
+      [0, 0.24].forEach(offset => {
+        const t = now + offset;
+        const osc = this.ctx.createOscillator();
+        const bp = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(640, t);
+        osc.frequency.exponentialRampToValueAtTime(190, t + 0.045);
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(520, t);
+        bp.Q.setValueAtTime(3.2, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.32, t + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+        osc.connect(bp);
+        bp.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.08);
+      });
+      const gStart = now + 0.42;
+      const osc = this.ctx.createOscillator();
+      const lp = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(195, gStart);
+      osc.frequency.exponentialRampToValueAtTime(135, gStart + 0.48);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(420, gStart);
+      gain.gain.setValueAtTime(0.001, gStart);
+      gain.gain.linearRampToValueAtTime(0.24, gStart + 0.06);
+      gain.gain.exponentialRampToValueAtTime(0.001, gStart + 0.52);
+      osc.connect(lp);
+      lp.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(gStart);
+      osc.stop(gStart + 0.55);
+    },
+
+    // S4. Albatros (fischio planato + richiamo acuto)
+    _albatross() {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const lfo = this.ctx.createOscillator();
+      const lfoGain = this.ctx.createGain();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(920, now);
+      osc.frequency.exponentialRampToValueAtTime(1480, now + 0.45);
+      osc.frequency.exponentialRampToValueAtTime(1180, now + 1.05);
+
+      lfo.frequency.setValueAtTime(9, now);
+      lfoGain.gain.setValueAtTime(16, now);
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.16, now + 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      lfo.start(now);
+      osc.start(now);
+      lfo.stop(now + 1.18);
+      osc.stop(now + 1.18);
+    },
+
+    // S5. Leone marino (3 brevi richiami ritmici sopra l'acqua)
+    _sealion() {
+      const now = this.ctx.currentTime;
+      [0, 0.28, 0.56].forEach((offset, idx) => {
+        const t = now + offset;
+        const osc = this.ctx.createOscillator();
+        const bp = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        const fBase = 340 - idx * 24;
+        osc.frequency.setValueAtTime(fBase, t);
+        osc.frequency.exponentialRampToValueAtTime(fBase * 0.68, t + 0.16);
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(620, t);
+        bp.Q.setValueAtTime(2.4, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.28, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+        osc.connect(bp);
+        bp.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.21);
+      });
+    },
+
+    // S6. Cicale mediterranee
+    _crickets() {
+      const now = this.ctx.currentTime;
+      for (let i = 0; i < 6; i++) {
+        const t = now + i * 0.14;
+        const osc = this.ctx.createOscillator();
+        const am = this.ctx.createOscillator();
+        const amGain = this.ctx.createGain();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(3400 + (i % 2) * 180, t);
+
+        am.frequency.setValueAtTime(48, t);
+        amGain.gain.setValueAtTime(0.04, t);
+        am.connect(amGain);
+        amGain.connect(gain.gain);
+
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.075, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        am.start(t);
+        osc.start(t);
+        am.stop(t + 0.12);
+        osc.stop(t + 0.12);
+      }
+    },
+
+    // S7. Brezza marina
+    _wind() {
+      const buf = this.getLongNoiseBuffer();
+      if (!buf) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(420, now);
+      bp.frequency.exponentialRampToValueAtTime(980, now + 0.85);
+      bp.frequency.exponentialRampToValueAtTime(380, now + 1.85);
+      bp.Q.setValueAtTime(2.8, now);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.32, now + 0.65);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.9);
+
+      src.connect(bp);
+      bp.connect(gain);
+      gain.connect(this.ctx.destination);
+      src.start(now);
+      src.stop(now + 1.95);
+    },
+
+    // S8. Boa marina (campana metallica lontana)
+    _buoy() {
+      const now = this.ctx.currentTime;
+      [0, 0.68].forEach((offset, hit) => {
+        const t = now + offset;
+        const freqs = [440, 886, 1318];
+        freqs.forEach((f, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, t);
+          const vol = (hit === 0 ? 0.16 : 0.1) / (idx + 1);
+          const dur = idx === 0 ? 1.15 : 0.65;
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.linearRampToValueAtTime(vol, t + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + dur + 0.04);
+        });
+      });
     }
   };
 
@@ -841,6 +1217,13 @@
       if (!SOUND_LABELS[settings.cueSound]) settings.cueSound = 'whale';
       const adv = parseInt(settings.cueAdvanceSec, 10);
       settings.cueAdvanceSec = Number.isFinite(adv) ? Math.max(5, Math.min(60, adv)) : 20;
+
+      if (!REST_SOUND_LABELS[settings.restCueSound]) settings.restCueSound = 'seagull';
+      const restAdv = parseInt(settings.restCueAdvanceSec, 10);
+      settings.restCueAdvanceSec = Number.isFinite(restAdv) ? Math.max(5, Math.min(60, restAdv)) : 10;
+
+      const cd = parseInt(settings.countdownSec, 10);
+      settings.countdownSec = Number.isFinite(cd) ? Math.max(0, Math.min(15, cd)) : 5;
     } catch (_) {}
 
     try {
@@ -872,6 +1255,23 @@
     el.cueAdvanceBadge.textContent = settings.cueSound === 'none'
       ? 'Disattivato'
       : `−${settings.cueAdvanceSec}s`;
+
+    el.currentRestSoundLabel.textContent = REST_SOUND_LABELS[settings.restCueSound] || 'Gabbiano';
+    el.restSoundOpts.forEach(opt => {
+      const isSelected = opt.dataset.restSound === settings.restCueSound;
+      opt.classList.toggle('selected', isSelected);
+      opt.setAttribute('aria-checked', String(isSelected));
+    });
+    el.restCueAdvanceVal.value = settings.restCueAdvanceSec;
+    el.restCueAdvanceBadge.textContent = settings.restCueSound === 'none'
+      ? 'Disattivato'
+      : `−${settings.restCueAdvanceSec}s`;
+
+    el.countdownVal.value = settings.countdownSec;
+    el.countdownBadge.textContent = settings.countdownSec === 0
+      ? 'Spento'
+      : `${settings.countdownSec}s`;
+
     if (el.appVersionInfo) {
       el.appVersionInfo.textContent = `Versione ${APP_VERSION} · Aggiornata il ${APP_UPDATED}`;
     }
@@ -934,153 +1334,100 @@
     el.previewSummary.textContent = `Durata reale ${formatMMSS(totalSec)} · Apnea ${formatMMSS(totalApnea)}`;
 
     const safeTotal = Math.max(1, totalSec);
-    const firstRest = reps > 1 ? MIN_REST + STEP_REST * (reps - 2) : 0;
-    const defaultDetail = reps > 1
-      ? `Recuperi ${formatShortTime(firstRest)} → 0:15 · Tocca una fase`
-      : 'Tocca una fase per i dettagli';
-    el.sequenceDetail.textContent = defaultDetail;
-
     const W = Math.max(280, Math.round((el.sequenceChartWrap && el.sequenceChartWrap.clientWidth) || 560));
-    const H = 126;
-    const padL = 12;
-    const padR = 12;
+    const H = 132;
+    const padL = 14;
+    const padR = 14;
     const plotW = W - padL - padR;
-    const waterY = 48;
-    const axisY = 102;
+    const waterY = 54;
+    const breathY = 22;
+    const diveY = 106;
 
     el.sequenceSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
 
     const defsHtml = `
       <defs>
-        <linearGradient id="seqPrepGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#67f3de" stop-opacity="0.92"/>
-          <stop offset="100%" stop-color="#14b8a6" stop-opacity="0.72"/>
+        <linearGradient id="sunsetSkyGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ea580c" stop-opacity="0.72"/>
+          <stop offset="55%" stop-color="#fb923c" stop-opacity="0.78"/>
+          <stop offset="100%" stop-color="#fde047" stop-opacity="0.82"/>
         </linearGradient>
-        <linearGradient id="seqRestGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#fde68a" stop-opacity="0.92"/>
-          <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.76"/>
+        <linearGradient id="oceanDepthGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.76"/>
+          <stop offset="52%" stop-color="#0369a1" stop-opacity="0.86"/>
+          <stop offset="100%" stop-color="#04233c" stop-opacity="0.96"/>
         </linearGradient>
-        <linearGradient id="seqApneaGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.92"/>
-          <stop offset="100%" stop-color="#0369a1" stop-opacity="0.95"/>
-        </linearGradient>
+        <filter id="profileDotGlow" x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation="2.2" result="blur"/>
+          <feMerge>
+            <feMergeNode in="blur"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
       </defs>
     `;
 
     const bgHtml = `
-      <rect x="0" y="0" width="${W}" height="${waterY}" fill="rgba(103, 243, 222, 0.05)"/>
-      <rect x="0" y="${waterY}" width="${W}" height="${axisY - waterY}" fill="rgba(2, 18, 34, 0.34)"/>
-      <line x1="${padL}" y1="${waterY}" x2="${W - padR}" y2="${waterY}" stroke="rgba(186, 230, 253, 0.36)" stroke-dasharray="4 4"/>
-      <line x1="${padL}" y1="${axisY}" x2="${W - padR}" y2="${axisY}" stroke="rgba(196, 246, 255, 0.14)"/>
+      <rect x="0" y="0" width="${W}" height="${waterY}" fill="url(#sunsetSkyGrad)"/>
+      <rect x="0" y="${waterY}" width="${W}" height="${H - waterY}" fill="url(#oceanDepthGrad)"/>
+      <line x1="0" y1="${waterY}" x2="${W}" y2="${waterY}" stroke="rgba(255, 251, 235, 0.72)" stroke-width="1.3"/>
     `;
 
     let cursorSec = 0;
-    const segmentsMeta = [];
-    let segsHtml = '';
+    const pts = [];
+    let labelsHtml = '';
 
     seq.forEach((p, idx) => {
       const startSec = cursorSec;
       const endSec = startSec + p.duration;
       cursorSec = endSec;
 
-      const xRaw = padL + (startSec / safeTotal) * plotW;
-      const wRaw = (p.duration / safeTotal) * plotW;
-      const gap = wRaw > 6 ? 1.5 : 0.4;
-      const x = xRaw + gap / 2;
-      const w = Math.max(1.8, wRaw - gap);
-      const cx = x + w / 2;
+      const x1 = padL + (startSec / safeTotal) * plotW;
+      const x2 = padL + (endSec / safeTotal) * plotW;
+      const w = x2 - x1;
 
-      let title;
-      if (p.type === 'PREP') {
-        title = `Preparazione · ${formatShortTime(p.duration)} (${formatShortTime(startSec)} → ${formatShortTime(endSec)})`;
-      } else if (p.type === 'APNEA') {
-        title = `Apnea #${p.rep} · ${formatShortTime(p.duration)} (${formatShortTime(startSec)} → ${formatShortTime(endSec)})`;
-      } else {
-        title = `Recupero ${p.rep} · ${formatShortTime(p.duration)} (${formatShortTime(startSec)} → ${formatShortTime(endSec)})`;
-      }
-      segmentsMeta.push(title);
-
-      if (p.type === 'PREP') {
-        const y = 22;
-        const h = waterY - y;
-        const label = w >= 34
-          ? `<text x="${cx.toFixed(1)}" y="${(y + h / 2 + 3.5).toFixed(1)}" text-anchor="middle" fill="#032233" font-size="10" font-weight="750">${w >= 54 ? 'Prep ' + formatShortTime(p.duration) : formatShortTime(p.duration)}</text>`
-          : '';
-        segsHtml += `
-          <g class="seq-seg" data-idx="${idx}" tabindex="0" role="button" aria-label="${title}">
-            <rect class="seq-bar" x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${h}" rx="5" fill="url(#seqPrepGrad)"/>
-            ${label}
-          </g>`;
-      } else if (p.type === 'REST') {
-        const y = 26;
-        const h = waterY - y;
-        const label = w >= 26
-          ? `<text x="${cx.toFixed(1)}" y="19" text-anchor="middle" fill="#fde68a" font-size="9.5" font-weight="700">${formatShortTime(p.duration)}</text>`
-          : '';
-        segsHtml += `
-          <g class="seq-seg" data-idx="${idx}" tabindex="0" role="button" aria-label="${title}">
-            <rect class="seq-bar" x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${h}" rx="4" fill="url(#seqRestGrad)"/>
-            ${label}
-          </g>`;
-      } else {
-        const y = waterY + 1;
-        const h = 44;
-        const repTxt = w >= 18
-          ? `<text x="${cx.toFixed(1)}" y="${(y + (w >= 38 ? 20 : 26)).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="800">#${p.rep}</text>`
-          : '';
-        const durTxt = w >= 38
-          ? `<text x="${cx.toFixed(1)}" y="${(y + 34).toFixed(1)}" text-anchor="middle" fill="#e0f7ff" font-size="9.5" font-weight="600">${formatShortTime(p.duration)}</text>`
-          : '';
-        segsHtml += `
-          <g class="seq-seg" data-idx="${idx}" tabindex="0" role="button" aria-label="${title}">
-            <rect class="seq-bar" x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${h}" rx="6" fill="url(#seqApneaGrad)"/>
-            ${repTxt}
-            ${durTxt}
-          </g>`;
-      }
-    });
-
-    // Asse temporale in basso
-    const tickCount = W >= 420 ? 4 : 3;
-    let ticksHtml = '';
-    for (let i = 0; i <= tickCount; i++) {
-      const frac = i / tickCount;
-      const tx = padL + frac * plotW;
-      const tSec = Math.round(frac * safeTotal);
-      const anchor = i === 0 ? 'start' : i === tickCount ? 'end' : 'middle';
-      ticksHtml += `
-        <line x1="${tx.toFixed(1)}" y1="${axisY}" x2="${tx.toFixed(1)}" y2="${axisY + 4}" stroke="rgba(188, 234, 245, 0.4)"/>
-        <text x="${tx.toFixed(1)}" y="${H - 7}" text-anchor="${anchor}" fill="#bceaf5" font-size="10">${formatShortTime(tSec)}</text>
-      `;
-    }
-
-    el.sequenceSvg.innerHTML = defsHtml + bgHtml + segsHtml + ticksHtml;
-
-    const segNodes = el.sequenceSvg.querySelectorAll('.seq-seg');
-    const selectSeg = (node) => {
-      const idx = Number(node.dataset.idx);
-      const wasActive = node.classList.contains('active');
-      segNodes.forEach(n => n.classList.remove('active'));
-      if (wasActive) {
-        el.sequenceDetail.textContent = defaultDetail;
-      } else {
-        node.classList.add('active');
-        el.sequenceDetail.textContent = segmentsMeta[idx] || defaultDetail;
-      }
-    };
-
-    segNodes.forEach(node => {
-      node.addEventListener('click', (e) => {
-        e.stopPropagation();
-        selectSeg(node);
-      });
-      node.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          selectSeg(node);
+      if (p.type === 'PREP' || p.type === 'REST') {
+        if (idx === 0) {
+          pts.push(`M ${x1.toFixed(1)} ${waterY}`);
         }
-      });
+        pts.push(`L ${x1.toFixed(1)} ${breathY}`);
+        pts.push(`L ${x2.toFixed(1)} ${breathY}`);
+        pts.push(`L ${x2.toFixed(1)} ${waterY}`);
+      } else {
+        const xm = (x1 + x2) / 2;
+        if (idx === 0) {
+          pts.push(`M ${x1.toFixed(1)} ${waterY}`);
+        }
+        pts.push(`L ${xm.toFixed(1)} ${diveY}`);
+        pts.push(`L ${x2.toFixed(1)} ${waterY}`);
+
+        if (w >= 14) {
+          labelsHtml += `<text x="${xm.toFixed(1)}" y="${(waterY + 26).toFixed(1)}" text-anchor="middle" fill="rgba(255, 255, 255, 0.92)" font-size="11" font-weight="750">${p.rep}</text>`;
+        }
+      }
     });
+
+    const pathD = pts.join(' ');
+    const animDur = Math.max(7, Math.min(13, 6 + reps * 0.65)).toFixed(1);
+
+    const timeEdgeHtml = `
+      <text x="${padL}" y="${H - 7}" text-anchor="start" fill="rgba(224, 247, 255, 0.72)" font-size="9.5" font-weight="600">0:00</text>
+      <text x="${W - padR}" y="${H - 7}" text-anchor="end" fill="rgba(224, 247, 255, 0.72)" font-size="9.5" font-weight="600">${formatShortTime(safeTotal)}</text>
+    `;
+
+    const profileHtml = pathD ? `
+      <path d="${pathD}" fill="none" stroke="rgba(255, 255, 255, 0.25)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path id="seq-profile-path" d="${pathD}" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <g filter="url(#profileDotGlow)">
+        <circle r="7" fill="rgba(255, 255, 255, 0.28)"/>
+        <circle r="3.8" fill="#ffffff"/>
+        <animateMotion dur="${animDur}s" repeatCount="indefinite" calcMode="linear">
+          <mpath href="#seq-profile-path"/>
+        </animateMotion>
+      </g>
+    ` : '';
+
+    el.sequenceSvg.innerHTML = defsHtml + bgHtml + labelsHtml + profileHtml + timeEdgeHtml;
   }
 
   // =========================================================
@@ -1362,7 +1709,7 @@
       }
     }
 
-    const isAbyssOled = isRunning && p && p.type === 'APNEA' && el.diveOverlay.classList.contains('abyss-blackout');
+    const isAbyssOled = isRunning && el.diveOverlay.classList.contains('abyss-blackout');
     const minPaintDelta = isAbyssOled ? 50 : 16;
 
     if (nowTs - lastWhalePaintTs >= minPaintDelta) {
@@ -1447,7 +1794,7 @@
   function handleDeviceMotion(e) {
     if (!isRunning || isPaused || !motionArmed) return;
     const p = phases[currentPhaseIdx];
-    if (!p || p.type !== 'APNEA') return;
+    if (!p || (p.type !== 'APNEA' && p.type !== 'REST')) return;
 
     const acc = e.accelerationIncludingGravity;
     if (!acc || acc.x == null) return;
@@ -1483,6 +1830,7 @@
     remainingMs = phaseDurationMs;
     lastBeepSec = null;
     cueTriggered = false;
+    restCueTriggered = false;
 
     clearTimeout(blackoutTimer);
     clearTimeout(peekTimer);
@@ -1490,7 +1838,6 @@
     lastAcc = null;
 
     el.diveOverlay.classList.remove('phase-warn', 'phase-apnea', 'abyss-blackout', 'abyss-peek');
-    el.depthVeil.style.opacity = '0';
 
     el.phaseLabel.textContent = p.label;
     el.repLabel.textContent = p.type === 'PREP'
@@ -1506,9 +1853,8 @@
 
     if (p.type === 'APNEA') {
       planDiveFromCurrentWhalePosition();
-      // Fallback: barra di stato nera sincronizzata esattamente allo 00:00 dell'apnea
       setSystemBarsBlack(true);
-      document.body.classList.add('diving-apnea');
+      document.body.classList.add('diving-dark', 'diving-apnea');
       el.diveOverlay.classList.add('phase-apnea');
       el.depthVeil.style.opacity = '1';
       el.abyssHint.textContent = 'Solleva o tocca lo schermo per sbirciare il tempo.';
@@ -1523,18 +1869,32 @@
           }, 800);
         }
       }, 1200);
+    } else if (p.type === 'REST') {
+      // Recupero in OLED nero continuo: il capodoglio resta sempre visibile in superficie
+      setSystemBarsBlack(true);
+      document.body.classList.add('diving-dark');
+      document.body.classList.remove('diving-apnea');
+      el.depthVeil.style.opacity = '1';
+      el.abyssHint.textContent = 'Recupero in superficie — solleva o tocca per sbirciare.';
+      whaleState.breaching = true;
+      whaleState.breachTimer = 3.2;
+      whaleState.spoutShown = false;
+      MarineAudio.playSurface();
+
+      blackoutTimer = setTimeout(() => {
+        if (isRunning && !isPaused && phases[currentPhaseIdx]?.type === 'REST') {
+          el.diveOverlay.classList.add('abyss-blackout');
+          setTimeout(() => {
+            lastAcc = null;
+            motionArmed = true;
+          }, 800);
+        }
+      }, 1500);
     } else {
       setSystemBarsBlack(false);
-      document.body.classList.remove('diving-apnea');
-      el.abyssHint.textContent = p.type === 'PREP'
-        ? 'Rilassa il respiro in superficie.'
-        : 'Recupero in superficie — respira con calma.';
-      if (idx > 0) {
-        whaleState.breaching = true;
-        whaleState.breachTimer = 3.2;
-        whaleState.spoutShown = false;
-        MarineAudio.playSurface();
-      }
+      document.body.classList.remove('diving-dark', 'diving-apnea');
+      el.depthVeil.style.opacity = '0';
+      el.abyssHint.textContent = 'Rilassa il respiro in superficie.';
     }
 
     updateTimerVisuals(phaseDurationMs);
@@ -1547,15 +1907,28 @@
     const secCeil = Math.ceil(remMs / 1000);
     el.diveClock.textContent = formatMMSS(secCeil);
 
-    if (p.type !== 'APNEA') {
+    if (p.type === 'PREP') {
       if (remMs <= 10000) {
         el.diveOverlay.classList.add('phase-warn');
         el.phaseLabel.textContent = 'PREPARA IL RESPIRO';
         const descent = 1 - (remMs / 10000);
         el.depthVeil.style.opacity = (descent * 0.94).toFixed(3);
+        if (descent > 0.2) {
+          document.body.classList.add('diving-dark');
+        }
       } else {
         el.diveOverlay.classList.remove('phase-warn');
         el.depthVeil.style.opacity = '0';
+        document.body.classList.remove('diving-dark');
+      }
+    } else if (p.type === 'REST') {
+      const warnWindowMs = Math.max(settings.countdownSec, 5) * 1000;
+      if (remMs <= warnWindowMs) {
+        el.diveOverlay.classList.add('phase-warn');
+        el.phaseLabel.textContent = 'PREPARA IL RESPIRO';
+      } else {
+        el.diveOverlay.classList.remove('phase-warn');
+        el.phaseLabel.textContent = p.label;
       }
     }
   }
@@ -1591,9 +1964,12 @@
       lastBeepSec = secCeil;
 
       if (p.type !== 'APNEA') {
-        if (secCeil === 10) {
-          MarineAudio.playBubbles(6, false);
-        } else if (secCeil <= 5 && secCeil >= 1) {
+        const restAdv = settings.restCueAdvanceSec;
+        if (!restCueTriggered && settings.restCueSound !== 'none' && p.duration >= restAdv + 3 && secCeil === restAdv) {
+          restCueTriggered = true;
+          MarineAudio.playSurfaceCue(settings.restCueSound);
+        }
+        if (settings.countdownSec > 0 && secCeil <= settings.countdownSec && secCeil >= 1) {
           MarineAudio.playCountdownTick(secCeil);
         }
       } else {
@@ -1696,7 +2072,7 @@
 
     exitFullscreen();
     setSystemBarsBlack(false);
-    document.body.classList.remove('diving-active', 'diving-apnea');
+    document.body.classList.remove('diving-active', 'diving-dark', 'diving-apnea');
     el.diveOverlay.classList.add('hidden');
     el.diveOverlay.classList.remove('phase-warn', 'phase-apnea', 'abyss-blackout', 'abyss-peek');
     el.depthVeil.style.opacity = '0';
@@ -1713,7 +2089,7 @@
       ? Math.max(0, Math.floor((phaseDurationMs - remainingMs) / 1000))
       : 0;
 
-    if (!isPartial) MarineAudio.playSurface();
+    if (!isPartial) MarineAudio.playSessionComplete();
     stopDive(false);
 
     const plannedReps = settings.effectiveReps;
@@ -2052,6 +2428,21 @@
       });
     });
 
+    el.restSoundOpts.forEach(opt => {
+      opt.addEventListener('click', (e) => {
+        e.stopPropagation();
+        settings.restCueSound = opt.dataset.restSound;
+        syncSettingsUI();
+        saveSettings();
+
+        if (settings.restCueSound === 'random') {
+          MarineAudio.playBubbles(7, true);
+        } else {
+          MarineAudio.playSurfaceCue(settings.restCueSound);
+        }
+      });
+    });
+
     [el.boxReps, el.boxTime].forEach(box => {
       box.addEventListener('click', (e) => {
         const targetMode = box.dataset.selectMode;
@@ -2095,6 +2486,15 @@
           settings.cueAdvanceSec = Math.max(5, Math.min(60, snapped + delta));
           syncSettingsUI();
           saveSettings();
+        } else if (target === 'restCueAdvance') {
+          const snapped = Math.round(settings.restCueAdvanceSec / 5) * 5;
+          settings.restCueAdvanceSec = Math.max(5, Math.min(60, snapped + delta));
+          syncSettingsUI();
+          saveSettings();
+        } else if (target === 'countdown') {
+          settings.countdownSec = Math.max(0, Math.min(15, settings.countdownSec + delta));
+          syncSettingsUI();
+          saveSettings();
         }
       });
     });
@@ -2129,6 +2529,20 @@
     el.cueAdvanceVal.addEventListener('change', () => {
       const raw = parseInt(el.cueAdvanceVal.value, 10) || 20;
       settings.cueAdvanceSec = Math.max(5, Math.min(60, Math.round(raw / 5) * 5));
+      syncSettingsUI();
+      saveSettings();
+    });
+
+    el.restCueAdvanceVal.addEventListener('change', () => {
+      const raw = parseInt(el.restCueAdvanceVal.value, 10) || 10;
+      settings.restCueAdvanceSec = Math.max(5, Math.min(60, Math.round(raw / 5) * 5));
+      syncSettingsUI();
+      saveSettings();
+    });
+
+    el.countdownVal.addEventListener('change', () => {
+      const raw = parseInt(el.countdownVal.value, 10);
+      settings.countdownSec = Number.isFinite(raw) ? Math.max(0, Math.min(15, raw)) : 5;
       syncSettingsUI();
       saveSettings();
     });
