@@ -3,7 +3,7 @@
 
   const STEP_REST = 15;
   const MIN_REST = 15;
-  const APP_VERSION = '2.0';
+  const APP_VERSION = '2.1';
   const APP_UPDATED = '16 dic 2026';
   const STORAGE_SETTINGS = 'apnea_co2_settings_v2';
   const STORAGE_HISTORY = 'apnea_co2_history_v1';
@@ -1340,25 +1340,25 @@
     const padR = 14;
     const plotW = W - padL - padR;
     const waterY = 54;
-    const breathY = 22;
-    const diveY = 106;
+    const breathY = 25;
+    const baseDiveY = 104;
 
     el.sequenceSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
 
     const defsHtml = `
       <defs>
         <linearGradient id="sunsetSkyGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#ea580c" stop-opacity="0.72"/>
-          <stop offset="55%" stop-color="#fb923c" stop-opacity="0.78"/>
-          <stop offset="100%" stop-color="#fde047" stop-opacity="0.82"/>
+          <stop offset="0%" stop-color="#8c5a4a" stop-opacity="0.34"/>
+          <stop offset="58%" stop-color="#c68b59" stop-opacity="0.38"/>
+          <stop offset="100%" stop-color="#eccca2" stop-opacity="0.44"/>
         </linearGradient>
         <linearGradient id="oceanDepthGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.76"/>
-          <stop offset="52%" stop-color="#0369a1" stop-opacity="0.86"/>
-          <stop offset="100%" stop-color="#04233c" stop-opacity="0.96"/>
+          <stop offset="0%" stop-color="#147696" stop-opacity="0.46"/>
+          <stop offset="55%" stop-color="#094a6b" stop-opacity="0.64"/>
+          <stop offset="100%" stop-color="#042238" stop-opacity="0.82"/>
         </linearGradient>
         <filter id="profileDotGlow" x="-60%" y="-60%" width="220%" height="220%">
-          <feGaussianBlur stdDeviation="2.2" result="blur"/>
+          <feGaussianBlur stdDeviation="2" result="blur"/>
           <feMerge>
             <feMergeNode in="blur"/>
             <feMergeNode in="SourceGraphic"/>
@@ -1370,11 +1370,11 @@
     const bgHtml = `
       <rect x="0" y="0" width="${W}" height="${waterY}" fill="url(#sunsetSkyGrad)"/>
       <rect x="0" y="${waterY}" width="${W}" height="${H - waterY}" fill="url(#oceanDepthGrad)"/>
-      <line x1="0" y1="${waterY}" x2="${W}" y2="${waterY}" stroke="rgba(255, 251, 235, 0.72)" stroke-width="1.3"/>
+      <line x1="0" y1="${waterY}" x2="${W}" y2="${waterY}" stroke="rgba(255, 245, 228, 0.34)" stroke-width="1"/>
     `;
 
     let cursorSec = 0;
-    const pts = [];
+    const segCmds = [];
     let labelsHtml = '';
 
     seq.forEach((p, idx) => {
@@ -1384,43 +1384,71 @@
 
       const x1 = padL + (startSec / safeTotal) * plotW;
       const x2 = padL + (endSec / safeTotal) * plotW;
-      const w = x2 - x1;
+      const w = Math.max(2, x2 - x1);
+
+      if (idx === 0) {
+        segCmds.push(`M ${x1.toFixed(1)} ${waterY}`);
+      }
 
       if (p.type === 'PREP' || p.type === 'REST') {
-        if (idx === 0) {
-          pts.push(`M ${x1.toFixed(1)} ${waterY}`);
+        // Curva morbida e smussata sopra la superficie (respiro naturale)
+        const shoulder = Math.min(w * 0.32, 14);
+        const topRipple = Math.sin(idx * 1.9) * 1.6;
+        const yTop = breathY + topRipple;
+        const xLeftTop = x1 + shoulder;
+        const xRightTop = x2 - shoulder;
+
+        if (w <= 12) {
+          const xm = (x1 + x2) / 2;
+          segCmds.push(
+            `C ${(x1 + w * 0.22).toFixed(1)} ${yTop.toFixed(1)}, ${(x2 - w * 0.22).toFixed(1)} ${yTop.toFixed(1)}, ${x2.toFixed(1)} ${waterY}`
+          );
+          void xm;
+        } else {
+          const xm = (xLeftTop + xRightTop) / 2;
+          const yMid = yTop - Math.cos(idx * 1.3) * 1.4;
+          segCmds.push(
+            `C ${(x1 + shoulder * 0.22).toFixed(1)} ${yTop.toFixed(1)}, ${(xLeftTop - shoulder * 0.35).toFixed(1)} ${yTop.toFixed(1)}, ${xLeftTop.toFixed(1)} ${yTop.toFixed(1)}`,
+            `Q ${xm.toFixed(1)} ${yMid.toFixed(1)}, ${xRightTop.toFixed(1)} ${yTop.toFixed(1)}`,
+            `C ${(xRightTop + shoulder * 0.35).toFixed(1)} ${yTop.toFixed(1)}, ${(x2 - shoulder * 0.22).toFixed(1)} ${yTop.toFixed(1)}, ${x2.toFixed(1)} ${waterY}`
+          );
         }
-        pts.push(`L ${x1.toFixed(1)} ${breathY}`);
-        pts.push(`L ${x2.toFixed(1)} ${breathY}`);
-        pts.push(`L ${x2.toFixed(1)} ${waterY}`);
       } else {
-        const xm = (x1 + x2) / 2;
-        if (idx === 0) {
-          pts.push(`M ${x1.toFixed(1)} ${waterY}`);
-        }
-        pts.push(`L ${xm.toFixed(1)} ${diveY}`);
-        pts.push(`L ${x2.toFixed(1)} ${waterY}`);
+        // Immersione a V morbida, arrotondata e leggermente organica
+        const depthVar = Math.sin(p.rep * 1.7) * 3.5;
+        const asym = Math.cos(p.rep * 1.3) * 0.04;
+        const xm = x1 + w * (0.5 + asym);
+        const yApex = baseDiveY + depthVar;
+        const c1x = x1 + w * 0.16;
+        const c2x = xm - w * 0.16;
+        const c3x = xm + w * 0.16;
+        const c4x = x2 - w * 0.16;
+
+        segCmds.push(
+          `C ${c1x.toFixed(1)} ${(waterY + 12).toFixed(1)}, ${c2x.toFixed(1)} ${yApex.toFixed(1)}, ${xm.toFixed(1)} ${yApex.toFixed(1)}`,
+          `C ${c3x.toFixed(1)} ${yApex.toFixed(1)}, ${c4x.toFixed(1)} ${(waterY + 12).toFixed(1)}, ${x2.toFixed(1)} ${waterY}`
+        );
 
         if (w >= 14) {
-          labelsHtml += `<text x="${xm.toFixed(1)}" y="${(waterY + 26).toFixed(1)}" text-anchor="middle" fill="rgba(255, 255, 255, 0.92)" font-size="11" font-weight="750">${p.rep}</text>`;
+          labelsHtml += `<text x="${xm.toFixed(1)}" y="${(waterY + 25).toFixed(1)}" text-anchor="middle" fill="rgba(232, 248, 255, 0.86)" font-size="11" font-weight="700">${p.rep}</text>`;
         }
       }
     });
 
-    const pathD = pts.join(' ');
-    const animDur = Math.max(7, Math.min(13, 6 + reps * 0.65)).toFixed(1);
+    const pathD = segCmds.join(' ');
+    const animDur = Math.max(24, Math.min(42, 22 + reps * 2.4)).toFixed(1);
 
     const timeEdgeHtml = `
-      <text x="${padL}" y="${H - 7}" text-anchor="start" fill="rgba(224, 247, 255, 0.72)" font-size="9.5" font-weight="600">0:00</text>
-      <text x="${W - padR}" y="${H - 7}" text-anchor="end" fill="rgba(224, 247, 255, 0.72)" font-size="9.5" font-weight="600">${formatShortTime(safeTotal)}</text>
+      <text x="${padL}" y="${H - 7}" text-anchor="start" fill="rgba(212, 240, 252, 0.62)" font-size="9.5" font-weight="600">0:00</text>
+      <text x="${W - padR}" y="${H - 7}" text-anchor="end" fill="rgba(212, 240, 252, 0.62)" font-size="9.5" font-weight="600">${formatShortTime(safeTotal)}</text>
     `;
 
     const profileHtml = pathD ? `
-      <path d="${pathD}" fill="none" stroke="rgba(255, 255, 255, 0.25)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-      <path id="seq-profile-path" d="${pathD}" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="${pathD}" fill="none" stroke="rgba(255, 255, 255, 0.16)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path id="seq-profile-path" d="${pathD}" fill="none" stroke="rgba(248, 253, 255, 0.9)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
       <g filter="url(#profileDotGlow)">
-        <circle r="7" fill="rgba(255, 255, 255, 0.28)"/>
-        <circle r="3.8" fill="#ffffff"/>
+        <circle r="6.5" fill="rgba(255, 255, 255, 0.24)"/>
+        <circle r="3.4" fill="#ffffff"/>
         <animateMotion dur="${animDur}s" repeatCount="indefinite" calcMode="linear">
           <mpath href="#seq-profile-path"/>
         </animateMotion>

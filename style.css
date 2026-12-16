@@ -821,19 +821,20 @@ body.diving-apnea .whale-eye {
 .dive-cta-btn {
   margin-top: 16px;
   padding: 16px 22px;
-  background: linear-gradient(135deg, #fbbf24 0%, #fb923c 52%, #f97316 100%);
-  color: #041b2b;
-  font-size: 1.12rem;
+  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 58%, #0369a1 100%);
+  color: #f5fdff;
+  font-size: 1.08rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  border: 1px solid rgba(254, 243, 199, 0.55);
-  box-shadow: 0 10px 28px rgba(249, 115, 22, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(186, 230, 253, 0.52);
+  box-shadow: 0 10px 26px rgba(2, 132, 199, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  text-shadow: 0 1px 6px rgba(3, 30, 52, 0.35);
 }
 
 .dive-cta-btn:hover {
-  filter: brightness(1.06);
-  box-shadow: 0 12px 32px rgba(249, 115, 22, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  filter: brightness(1.08);
+  box-shadow: 0 12px 30px rgba(56, 189, 248, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 .danger-btn {
