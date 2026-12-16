@@ -3,6 +3,8 @@
 
   const STEP_REST = 15;
   const MIN_REST = 15;
+  const APP_VERSION = '1.8';
+  const APP_UPDATED = '16 dic 2026';
   const STORAGE_SETTINGS = 'apnea_co2_settings_v2';
   const STORAGE_HISTORY = 'apnea_co2_history_v1';
 
@@ -33,7 +35,8 @@
     mode: 'reps',      // 'reps' | 'time'
     reps: 6,
     totalBudgetMin: 15,
-    cueSound: 'whale'
+    cueSound: 'whale',
+    cueAdvanceSec: 20
   };
 
   let history = [];
@@ -109,11 +112,14 @@
     sequenceChips: document.getElementById('sequence-chips'),
     btnStart: document.getElementById('btn-start'),
 
-    // Menu Suoni -20s
-    btnSoundPicker: document.getElementById('btn-sound-picker'),
+    // Dialog Impostazioni
+    btnSettings: document.getElementById('btn-settings'),
+    settingsDialog: document.getElementById('settings-dialog'),
+    cueAdvanceVal: document.getElementById('cue-advance-val'),
+    cueAdvanceBadge: document.getElementById('cue-advance-badge'),
     currentSoundLabel: document.getElementById('current-sound-label'),
-    soundMenu: document.getElementById('sound-menu'),
     soundOpts: document.querySelectorAll('.sound-opt'),
+    appVersionInfo: document.getElementById('app-version-info'),
 
     // Grafico e Storico
     chartTitle: document.getElementById('chart-title'),
@@ -831,6 +837,8 @@
       const savedSet = JSON.parse(localStorage.getItem(STORAGE_SETTINGS));
       if (savedSet) settings = { ...settings, ...savedSet };
       if (!SOUND_LABELS[settings.cueSound]) settings.cueSound = 'whale';
+      const adv = parseInt(settings.cueAdvanceSec, 10);
+      settings.cueAdvanceSec = Number.isFinite(adv) ? Math.max(5, Math.min(60, adv)) : 20;
     } catch (_) {}
 
     try {
@@ -851,11 +859,20 @@
     } catch (_) {}
   }
 
-  function syncSoundUI() {
+  function syncSettingsUI() {
     el.currentSoundLabel.textContent = SOUND_LABELS[settings.cueSound] || 'Balena';
     el.soundOpts.forEach(opt => {
-      opt.classList.toggle('selected', opt.dataset.sound === settings.cueSound);
+      const isSelected = opt.dataset.sound === settings.cueSound;
+      opt.classList.toggle('selected', isSelected);
+      opt.setAttribute('aria-checked', String(isSelected));
     });
+    el.cueAdvanceVal.value = settings.cueAdvanceSec;
+    el.cueAdvanceBadge.textContent = settings.cueSound === 'none'
+      ? 'Disattivato'
+      : `−${settings.cueAdvanceSec}s`;
+    if (el.appVersionInfo) {
+      el.appVersionInfo.textContent = `Versione ${APP_VERSION} · Aggiornata il ${APP_UPDATED}`;
+    }
   }
 
   function syncInputsFromSettings() {
@@ -968,6 +985,55 @@
       wrap.innerHTML = s.type === 'school' ? schoolSvg(s.size) : singleFishSvg(s.size);
       el.oceanLife.appendChild(wrap);
     });
+  }
+
+  function spawnColorfulFish() {
+    if (isRunning || document.visibilityState === 'hidden') return;
+
+    const palettes = [
+      { body: '#ef4444', fin: '#991b1b', stripe: '#fecaca' },
+      { body: '#f43f5e', fin: '#9f1239', stripe: '#ffe4e6' },
+      { body: '#f97316', fin: '#c2410c', stripe: '#ffedd5' },
+      { body: '#dc2626', fin: '#7f1d1d', stripe: '#fde047' }
+    ];
+    const pal = palettes[Math.floor(Math.random() * palettes.length)];
+    const dir = Math.random() < 0.5 ? 'right' : 'left';
+    const size = Math.round(44 + Math.random() * 26);
+    const height = Math.round(size * 0.56);
+    const top = Math.round(16 + Math.random() * 64);
+    const dur = Math.round(16 + Math.random() * 8);
+
+    const wrap = document.createElement('div');
+    wrap.className = `fish-swimmer colorful-fish dir-${dir}`;
+    wrap.style.top = `${top}%`;
+    wrap.style.animationDuration = `${dur}s`;
+    wrap.style.opacity = String((0.76 + Math.random() * 0.14).toFixed(2));
+    wrap.innerHTML = `
+      <svg width="${size}" height="${height}" viewBox="0 0 88 50" aria-hidden="true">
+        <path d="M22,25 L5,10 L11,25 L5,40 Z" fill="${pal.fin}"/>
+        <path d="M38,11 C46,3 58,4 64,13 L42,15 Z" fill="${pal.fin}"/>
+        <path d="M40,39 C47,45 56,44 61,36 L44,35 Z" fill="${pal.fin}"/>
+        <path d="M18,25 C30,8 58,7 82,25 C58,43 30,42 18,25 Z" fill="${pal.body}"/>
+        <path d="M44,13 C48,21 48,29 44,37" fill="none" stroke="${pal.stripe}" stroke-width="3.2" stroke-linecap="round" opacity="0.72"/>
+        <path d="M56,14 C59,21 59,29 56,36" fill="none" stroke="${pal.stripe}" stroke-width="2.4" stroke-linecap="round" opacity="0.58"/>
+        <circle cx="69" cy="22" r="3" fill="#fff7ed"/>
+        <circle cx="70" cy="22" r="1.5" fill="#1c1917"/>
+      </svg>`;
+
+    const cleanup = () => wrap.remove();
+    wrap.addEventListener('animationend', cleanup, { once: true });
+    setTimeout(cleanup, (dur + 2) * 1000);
+    el.oceanLife.appendChild(wrap);
+  }
+
+  function startColorfulFishLoop() {
+    const scheduleNext = (delayMs) => {
+      setTimeout(() => {
+        spawnColorfulFish();
+        scheduleNext(10000 + Math.random() * 8000);
+      }, delayMs);
+    };
+    scheduleNext(2500);
   }
 
   function createAmbientBubbles() {
@@ -1396,7 +1462,8 @@
           MarineAudio.playCountdownTick(secCeil);
         }
       } else {
-        if (!cueTriggered && p.duration >= 25 && secCeil === 20) {
+        const adv = settings.cueAdvanceSec;
+        if (!cueTriggered && settings.cueSound !== 'none' && p.duration >= adv + 5 && secCeil === adv) {
           cueTriggered = true;
           MarineAudio.playCue(settings.cueSound);
         }
@@ -1813,21 +1880,34 @@
   // 7. EVENT LISTENERS
   // =========================================================
   function bindEvents() {
-    el.btnSoundPicker.addEventListener('click', (e) => {
-      e.stopPropagation();
+    el.btnSettings.addEventListener('click', (e) => {
       spawnTouchBubbles(e.clientX, e.clientY, 4, true);
-      const isHidden = el.soundMenu.classList.toggle('hidden');
-      el.btnSoundPicker.setAttribute('aria-expanded', String(!isHidden));
+      syncSettingsUI();
+      el.settingsDialog.showModal();
     });
+
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = (e, dialog) => {
+        const r = dialog.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      el.settingsDialog.addEventListener('pointerdown', (e) => {
+        pressedOutside = outside(e, el.settingsDialog);
+      });
+      el.settingsDialog.addEventListener('pointerup', (e) => {
+        if (pressedOutside && outside(e, el.settingsDialog)) {
+          el.settingsDialog.close();
+        }
+      });
+    }
 
     el.soundOpts.forEach(opt => {
       opt.addEventListener('click', (e) => {
         e.stopPropagation();
         settings.cueSound = opt.dataset.sound;
-        syncSoundUI();
+        syncSettingsUI();
         saveSettings();
-        el.soundMenu.classList.add('hidden');
-        el.btnSoundPicker.setAttribute('aria-expanded', 'false');
 
         if (settings.cueSound === 'random') {
           MarineAudio.playBubbles(7, true);
@@ -1835,11 +1915,6 @@
           MarineAudio.playCue(settings.cueSound);
         }
       });
-    });
-
-    document.addEventListener('click', () => {
-      el.soundMenu.classList.add('hidden');
-      el.btnSoundPicker.setAttribute('aria-expanded', 'false');
     });
 
     [el.boxReps, el.boxTime].forEach(box => {
@@ -1869,15 +1944,23 @@
 
         if (target === 'prep') {
           settings.prepSec = Math.max(0, Math.min(900, settings.prepSec + delta));
+          syncInputsFromSettings();
         } else if (target === 'apnea') {
           settings.apneaSec = Math.max(15, Math.min(900, settings.apneaSec + delta));
+          syncInputsFromSettings();
         } else if (target === 'reps') {
           settings.reps = Math.max(1, Math.min(20, settings.reps + delta));
+          syncInputsFromSettings();
         } else if (target === 'total') {
           const snapped = Math.round(settings.totalBudgetMin / 5) * 5;
           settings.totalBudgetMin = Math.max(5, Math.min(90, snapped + delta));
+          syncInputsFromSettings();
+        } else if (target === 'cueAdvance') {
+          const snapped = Math.round(settings.cueAdvanceSec / 5) * 5;
+          settings.cueAdvanceSec = Math.max(5, Math.min(60, snapped + delta));
+          syncSettingsUI();
+          saveSettings();
         }
-        syncInputsFromSettings();
       });
     });
 
@@ -1906,6 +1989,13 @@
       const raw = parseInt(el.totalMin.value, 10) || 5;
       settings.totalBudgetMin = Math.max(5, Math.min(90, Math.round(raw / 5) * 5));
       syncInputsFromSettings();
+    });
+
+    el.cueAdvanceVal.addEventListener('change', () => {
+      const raw = parseInt(el.cueAdvanceVal.value, 10) || 20;
+      settings.cueAdvanceSec = Math.max(5, Math.min(60, Math.round(raw / 5) * 5));
+      syncSettingsUI();
+      saveSettings();
     });
 
     el.btnStart.addEventListener('click', (e) => {
@@ -2033,10 +2123,11 @@
   // =========================================================
   loadData();
   createMarineLife();
+  startColorfulFishLoop();
   createAmbientBubbles();
   initWhaleState();
   bindEvents();
-  syncSoundUI();
+  syncSettingsUI();
   syncInputsFromSettings();
   updateMetricInfo();
   renderHistoryList();

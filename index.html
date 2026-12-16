@@ -76,32 +76,14 @@
         <h1>CO2 Table</h1>
       </div>
 
-      <!-- Selettore suono marino per i -20s (solo nomi) -->
-      <div class="sound-picker-wrap">
-        <button type="button" id="btn-sound-picker" class="sound-picker-btn" aria-haspopup="true" aria-expanded="false" title="Scegli suono avviso -20s">
-          <span class="sound-tag">-20s:</span>
-          <span id="current-sound-label">Balena</span>
-          <svg class="chevron-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="6 9 12 15 18 9"></polyline>
-          </svg>
-        </button>
-
-        <div id="sound-menu" class="sound-menu hidden" role="menu">
-          <div class="sound-menu-head">Avviso a −20s dalla fine apnea</div>
-          <button type="button" class="sound-opt" data-sound="random" role="menuitem">Casuale</button>
-          <button type="button" class="sound-opt" data-sound="whale" role="menuitem">Balena</button>
-          <button type="button" class="sound-opt" data-sound="dolphin" role="menuitem">Delfino</button>
-          <button type="button" class="sound-opt" data-sound="spermwhale" role="menuitem">Capodoglio</button>
-          <button type="button" class="sound-opt" data-sound="orca" role="menuitem">Orca</button>
-          <button type="button" class="sound-opt" data-sound="beluga" role="menuitem">Beluga</button>
-          <button type="button" class="sound-opt" data-sound="seal" role="menuitem">Foca</button>
-          <button type="button" class="sound-opt" data-sound="walrus" role="menuitem">Tricheco</button>
-          <button type="button" class="sound-opt" data-sound="grouper" role="menuitem">Cernia</button>
-          <button type="button" class="sound-opt" data-sound="seabass" role="menuitem">Branzino</button>
-          <button type="button" class="sound-opt" data-sound="sonar" role="menuitem">Sonar</button>
-          <button type="button" class="sound-opt" data-sound="none" role="menuitem">Nessuno</button>
-        </div>
-      </div>
+      <!-- Pulsante Impostazioni in alto a destra -->
+      <button type="button" id="btn-settings" class="settings-btn" aria-haspopup="dialog" title="Impostazioni">
+        <svg class="gear-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>Impostazioni</span>
+      </button>
     </header>
 
     <!-- SEZIONE 1: CONFIGURATORE TABELLA -->
@@ -374,6 +356,66 @@
       </div>
     </div>
   </div>
+
+  <!-- DIALOG IMPOSTAZIONI (SUONO, ANTICIPO AVVISO, VERSIONE APP) -->
+  <dialog id="settings-dialog" class="settings-dialog" closedby="any" aria-labelledby="settings-title">
+    <div class="settings-card">
+      <div class="settings-header">
+        <h1 id="settings-title">Impostazioni</h1>
+        <form method="dialog">
+          <button type="submit" class="settings-close-btn" aria-label="Chiudi impostazioni" autofocus>×</button>
+        </form>
+      </div>
+
+      <div class="settings-body">
+        <!-- Anticipo suono di avviso -->
+        <div class="settings-section">
+          <div class="settings-label-row">
+            <label for="cue-advance-val">Anticipo avviso fine apnea</label>
+            <span id="cue-advance-badge" class="settings-badge">−20s</span>
+          </div>
+          <p class="settings-hint">Quanto prima della fine dell'apnea vuoi sentire il suono di avviso.</p>
+          <div class="num-stepper settings-stepper" data-target="cueAdvance">
+            <button type="button" class="step-btn" data-step="-5" aria-label="Riduci anticipo avviso di 5 secondi">−</button>
+            <div class="time-inputs min-only">
+              <input id="cue-advance-val" type="number" min="5" max="60" step="5" value="20" inputmode="numeric" aria-label="Secondi di anticipo avviso">
+              <span class="unit-label">sec</span>
+            </div>
+            <button type="button" class="step-btn" data-step="5" aria-label="Aumenta anticipo avviso di 5 secondi">+</button>
+          </div>
+        </div>
+
+        <!-- Selezione suono di avviso -->
+        <div class="settings-section">
+          <div class="settings-label-row">
+            <span class="settings-label">Suono di avviso</span>
+            <span id="current-sound-label" class="settings-badge">Balena</span>
+          </div>
+          <p class="settings-hint">Tocca un suono per ascoltare l'anteprima e selezionarlo.</p>
+          <div id="sound-grid" class="sound-grid" role="radiogroup" aria-label="Suono di avviso">
+            <button type="button" class="sound-opt" data-sound="random" role="radio" aria-checked="false">Casuale</button>
+            <button type="button" class="sound-opt" data-sound="whale" role="radio" aria-checked="true">Balena</button>
+            <button type="button" class="sound-opt" data-sound="dolphin" role="radio" aria-checked="false">Delfino</button>
+            <button type="button" class="sound-opt" data-sound="spermwhale" role="radio" aria-checked="false">Capodoglio</button>
+            <button type="button" class="sound-opt" data-sound="orca" role="radio" aria-checked="false">Orca</button>
+            <button type="button" class="sound-opt" data-sound="beluga" role="radio" aria-checked="false">Beluga</button>
+            <button type="button" class="sound-opt" data-sound="seal" role="radio" aria-checked="false">Foca</button>
+            <button type="button" class="sound-opt" data-sound="walrus" role="radio" aria-checked="false">Tricheco</button>
+            <button type="button" class="sound-opt" data-sound="grouper" role="radio" aria-checked="false">Cernia</button>
+            <button type="button" class="sound-opt" data-sound="seabass" role="radio" aria-checked="false">Branzino</button>
+            <button type="button" class="sound-opt" data-sound="sonar" role="radio" aria-checked="false">Sonar</button>
+            <button type="button" class="sound-opt" data-sound="none" role="radio" aria-checked="false">Nessuno</button>
+          </div>
+        </div>
+
+        <!-- Versione e data aggiornamento -->
+        <div class="settings-footer">
+          <span class="version-label">Apnea CO2 — Abisso</span>
+          <span id="app-version-info" class="version-meta">Versione 1.8 · Aggiornata il 16 dic 2026</span>
+        </div>
+      </div>
+    </div>
+  </dialog>
 
   <script src="./app.js"></script>
 </body>
