@@ -3,7 +3,7 @@
 
   const STEP_REST = 15;
   const MIN_REST = 15;
-  const APP_VERSION = '1.8';
+  const APP_VERSION = '1.9';
   const APP_UPDATED = '16 dic 2026';
   const STORAGE_SETTINGS = 'apnea_co2_settings_v2';
   const STORAGE_HISTORY = 'apnea_co2_history_v1';
@@ -109,7 +109,9 @@
     boxTime: document.getElementById('box-time'),
     budgetWarning: document.getElementById('budget-warning'),
     previewSummary: document.getElementById('preview-summary'),
-    sequenceChips: document.getElementById('sequence-chips'),
+    sequenceChartWrap: document.getElementById('sequence-chart-wrap'),
+    sequenceSvg: document.getElementById('sequence-svg'),
+    sequenceDetail: document.getElementById('sequence-detail'),
     btnStart: document.getElementById('btn-start'),
 
     // Dialog Impostazioni
@@ -931,20 +933,153 @@
     const totalApnea = reps * settings.apneaSec;
     el.previewSummary.textContent = `Durata reale ${formatMMSS(totalSec)} · Apnea ${formatMMSS(totalApnea)}`;
 
-    el.sequenceChips.innerHTML = '';
-    seq.forEach(p => {
-      const chip = document.createElement('span');
+    const safeTotal = Math.max(1, totalSec);
+    const firstRest = reps > 1 ? MIN_REST + STEP_REST * (reps - 2) : 0;
+    const defaultDetail = reps > 1
+      ? `Recuperi ${formatShortTime(firstRest)} → 0:15 · Tocca una fase`
+      : 'Tocca una fase per i dettagli';
+    el.sequenceDetail.textContent = defaultDetail;
+
+    const W = Math.max(280, Math.round((el.sequenceChartWrap && el.sequenceChartWrap.clientWidth) || 560));
+    const H = 126;
+    const padL = 12;
+    const padR = 12;
+    const plotW = W - padL - padR;
+    const waterY = 48;
+    const axisY = 102;
+
+    el.sequenceSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+    const defsHtml = `
+      <defs>
+        <linearGradient id="seqPrepGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#67f3de" stop-opacity="0.92"/>
+          <stop offset="100%" stop-color="#14b8a6" stop-opacity="0.72"/>
+        </linearGradient>
+        <linearGradient id="seqRestGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#fde68a" stop-opacity="0.92"/>
+          <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.76"/>
+        </linearGradient>
+        <linearGradient id="seqApneaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.92"/>
+          <stop offset="100%" stop-color="#0369a1" stop-opacity="0.95"/>
+        </linearGradient>
+      </defs>
+    `;
+
+    const bgHtml = `
+      <rect x="0" y="0" width="${W}" height="${waterY}" fill="rgba(103, 243, 222, 0.05)"/>
+      <rect x="0" y="${waterY}" width="${W}" height="${axisY - waterY}" fill="rgba(2, 18, 34, 0.34)"/>
+      <line x1="${padL}" y1="${waterY}" x2="${W - padR}" y2="${waterY}" stroke="rgba(186, 230, 253, 0.36)" stroke-dasharray="4 4"/>
+      <line x1="${padL}" y1="${axisY}" x2="${W - padR}" y2="${axisY}" stroke="rgba(196, 246, 255, 0.14)"/>
+    `;
+
+    let cursorSec = 0;
+    const segmentsMeta = [];
+    let segsHtml = '';
+
+    seq.forEach((p, idx) => {
+      const startSec = cursorSec;
+      const endSec = startSec + p.duration;
+      cursorSec = endSec;
+
+      const xRaw = padL + (startSec / safeTotal) * plotW;
+      const wRaw = (p.duration / safeTotal) * plotW;
+      const gap = wRaw > 6 ? 1.5 : 0.4;
+      const x = xRaw + gap / 2;
+      const w = Math.max(1.8, wRaw - gap);
+      const cx = x + w / 2;
+
+      let title;
       if (p.type === 'PREP') {
-        chip.className = 'chip prep';
-        chip.textContent = `Prep ${formatShortTime(p.duration)}`;
+        title = `Preparazione · ${formatShortTime(p.duration)} (${formatShortTime(startSec)} → ${formatShortTime(endSec)})`;
       } else if (p.type === 'APNEA') {
-        chip.className = 'chip rep';
-        chip.textContent = `#${p.rep} · ${formatShortTime(p.duration)}`;
+        title = `Apnea #${p.rep} · ${formatShortTime(p.duration)} (${formatShortTime(startSec)} → ${formatShortTime(endSec)})`;
       } else {
-        chip.className = 'chip rest';
-        chip.textContent = `↻ ${formatShortTime(p.duration)}`;
+        title = `Recupero ${p.rep} · ${formatShortTime(p.duration)} (${formatShortTime(startSec)} → ${formatShortTime(endSec)})`;
       }
-      el.sequenceChips.appendChild(chip);
+      segmentsMeta.push(title);
+
+      if (p.type === 'PREP') {
+        const y = 22;
+        const h = waterY - y;
+        const label = w >= 34
+          ? `<text x="${cx.toFixed(1)}" y="${(y + h / 2 + 3.5).toFixed(1)}" text-anchor="middle" fill="#032233" font-size="10" font-weight="750">${w >= 54 ? 'Prep ' + formatShortTime(p.duration) : formatShortTime(p.duration)}</text>`
+          : '';
+        segsHtml += `
+          <g class="seq-seg" data-idx="${idx}" tabindex="0" role="button" aria-label="${title}">
+            <rect class="seq-bar" x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${h}" rx="5" fill="url(#seqPrepGrad)"/>
+            ${label}
+          </g>`;
+      } else if (p.type === 'REST') {
+        const y = 26;
+        const h = waterY - y;
+        const label = w >= 26
+          ? `<text x="${cx.toFixed(1)}" y="19" text-anchor="middle" fill="#fde68a" font-size="9.5" font-weight="700">${formatShortTime(p.duration)}</text>`
+          : '';
+        segsHtml += `
+          <g class="seq-seg" data-idx="${idx}" tabindex="0" role="button" aria-label="${title}">
+            <rect class="seq-bar" x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${h}" rx="4" fill="url(#seqRestGrad)"/>
+            ${label}
+          </g>`;
+      } else {
+        const y = waterY + 1;
+        const h = 44;
+        const repTxt = w >= 18
+          ? `<text x="${cx.toFixed(1)}" y="${(y + (w >= 38 ? 20 : 26)).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="800">#${p.rep}</text>`
+          : '';
+        const durTxt = w >= 38
+          ? `<text x="${cx.toFixed(1)}" y="${(y + 34).toFixed(1)}" text-anchor="middle" fill="#e0f7ff" font-size="9.5" font-weight="600">${formatShortTime(p.duration)}</text>`
+          : '';
+        segsHtml += `
+          <g class="seq-seg" data-idx="${idx}" tabindex="0" role="button" aria-label="${title}">
+            <rect class="seq-bar" x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${h}" rx="6" fill="url(#seqApneaGrad)"/>
+            ${repTxt}
+            ${durTxt}
+          </g>`;
+      }
+    });
+
+    // Asse temporale in basso
+    const tickCount = W >= 420 ? 4 : 3;
+    let ticksHtml = '';
+    for (let i = 0; i <= tickCount; i++) {
+      const frac = i / tickCount;
+      const tx = padL + frac * plotW;
+      const tSec = Math.round(frac * safeTotal);
+      const anchor = i === 0 ? 'start' : i === tickCount ? 'end' : 'middle';
+      ticksHtml += `
+        <line x1="${tx.toFixed(1)}" y1="${axisY}" x2="${tx.toFixed(1)}" y2="${axisY + 4}" stroke="rgba(188, 234, 245, 0.4)"/>
+        <text x="${tx.toFixed(1)}" y="${H - 7}" text-anchor="${anchor}" fill="#bceaf5" font-size="10">${formatShortTime(tSec)}</text>
+      `;
+    }
+
+    el.sequenceSvg.innerHTML = defsHtml + bgHtml + segsHtml + ticksHtml;
+
+    const segNodes = el.sequenceSvg.querySelectorAll('.seq-seg');
+    const selectSeg = (node) => {
+      const idx = Number(node.dataset.idx);
+      const wasActive = node.classList.contains('active');
+      segNodes.forEach(n => n.classList.remove('active'));
+      if (wasActive) {
+        el.sequenceDetail.textContent = defaultDetail;
+      } else {
+        node.classList.add('active');
+        el.sequenceDetail.textContent = segmentsMeta[idx] || defaultDetail;
+      }
+    };
+
+    segNodes.forEach(node => {
+      node.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectSeg(node);
+      });
+      node.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectSeg(node);
+        }
+      });
     });
   }
 
@@ -2076,8 +2211,20 @@
 
     if (typeof ResizeObserver !== 'undefined') {
       new ResizeObserver(() => renderChart(false)).observe(el.chartStage);
+      if (el.sequenceChartWrap) {
+        new ResizeObserver(() => {
+          if (settings.effectiveReps && settings.effectiveTotalSec) {
+            renderSequencePreview(settings.effectiveReps, settings.effectiveTotalSec);
+          }
+        }).observe(el.sequenceChartWrap);
+      }
     } else {
-      window.addEventListener('resize', () => renderChart(false));
+      window.addEventListener('resize', () => {
+        renderChart(false);
+        if (settings.effectiveReps && settings.effectiveTotalSec) {
+          renderSequencePreview(settings.effectiveReps, settings.effectiveTotalSec);
+        }
+      });
     }
 
     el.btnExport.addEventListener('click', () => {

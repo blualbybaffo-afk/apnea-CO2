@@ -153,13 +153,23 @@
 
       <p id="budget-warning" class="warning-text hidden"></p>
 
-      <!-- Riepilogo anteprima sequenza -->
+      <!-- Riepilogo anteprima sequenza (grafico profilo immersione) -->
       <div class="preview-box">
         <div class="preview-header">
-          <span>Sequenza generata <small>(passo −15s, ultimo recupero 0:15)</small></span>
+          <span>Profilo tabella <small>(recuperi −15s fino a 0:15)</small></span>
           <strong id="preview-summary"></strong>
         </div>
-        <div id="sequence-chips" class="sequence-chips"></div>
+        <div class="sequence-chart-wrap" id="sequence-chart-wrap">
+          <svg id="sequence-svg" class="sequence-svg" role="img" aria-label="Grafico temporale delle fasi di preparazione, apnea e recupero"></svg>
+        </div>
+        <div class="sequence-footer">
+          <div class="sequence-legend" aria-hidden="true">
+            <span class="leg-item"><i class="leg-dot leg-prep"></i>Prep</span>
+            <span class="leg-item"><i class="leg-dot leg-apnea"></i>Apnea</span>
+            <span class="leg-item"><i class="leg-dot leg-rest"></i>Recupero</span>
+          </div>
+          <span id="sequence-detail" class="sequence-detail">Tocca una fase per i dettagli</span>
+        </div>
       </div>
 
       <button id="btn-start" class="primary-btn">
@@ -411,7 +421,7 @@
         <!-- Versione e data aggiornamento -->
         <div class="settings-footer">
           <span class="version-label">Apnea CO2 — Abisso</span>
-          <span id="app-version-info" class="version-meta">Versione 1.8 · Aggiornata il 16 dic 2026</span>
+          <span id="app-version-info" class="version-meta">Versione 1.9 · Aggiornata il 16 dic 2026</span>
         </div>
       </div>
     </div>
